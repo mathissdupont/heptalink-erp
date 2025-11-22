@@ -490,33 +490,33 @@ export default function InventoryPage() {
       {activeTab === 'movements' && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="p-6 border-b border-gray-100">
-            <h3 className="font-bold text-lg text-gray-800">Stok Giri\u015f/\u00c7\u0131k\u0131\u015f Hareketleri</h3>
-            <p className="text-sm text-gray-500 mt-1">Son 30 g\u00fcn i\u00e7inde ger\u00e7ekle\u015fen t\u00fcm stok hareketlerini burada g\u00f6r\u00fcnt\u00fcleyebilirsiniz</p>
+            <h3 className="font-bold text-lg text-gray-800">Stok Giriş/Çıkış Hareketleri</h3>
+            <p className="text-sm text-gray-500 mt-1">Son 30 gün içinde gerçekleşen tüm stok hareketlerini burada görüntüleyebilirsiniz</p>
           </div>
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Tarih</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">\u00dcr\u00fcn</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Hareket Tipi</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Miktar</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Kullan\u0131c\u0131</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Tarih</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Ürün</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Hareket Tipi</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Miktar</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Kullanıcı</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
               {movements.map((mov) => (
                 <tr key={mov.id} className="hover:bg-gray-50 transition">
-                  <td className="px-6 py-4 text-sm text-gray-600 font-mono">{mov.date}</td>
-                  <td className="px-6 py-4 text-sm font-medium text-gray-900">{mov.itemName}</td>
+                  <td className="px-6 py-4 text-sm text-gray-800 font-mono font-semibold">{mov.date}</td>
+                  <td className="px-6 py-4 text-sm font-bold text-gray-900">{mov.itemName}</td>
                   <td className="px-6 py-4">
                     <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                      mov.type === 'Giri\u015f' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                      mov.type === 'Giriş' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
                     }`}>
-                      {mov.type === 'Giri\u015f' ? '\u2191' : '\u2193'} {mov.type}
+                      {mov.type === 'Giriş' ? '↑' : '↓'} {mov.type}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-sm font-bold text-gray-900">{mov.quantity} Adet</td>
-                  <td className="px-6 py-4 text-sm text-gray-600">{mov.user}</td>
+                  <td className="px-6 py-4 text-sm text-gray-800 font-medium">{mov.user}</td>
                 </tr>
               ))}
             </tbody>

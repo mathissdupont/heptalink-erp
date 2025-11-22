@@ -2,7 +2,7 @@
 "use client";
 import React, { useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { TrendingUp, TrendingDown, Wallet, Plus, Minus, X, PieChart, Calendar, CreditCard, Download, Filter, Edit, Trash2, AlertTriangle } from 'lucide-react';
+import { TrendingUp, TrendingDown, Wallet, Plus, Minus, X, PieChart, Calendar, CreditCard, Download, Filter, Edit, Trash2, AlertTriangle, FileText, Send, Eye, Printer } from 'lucide-react';
 
 type Transaction = {
   id: number;
@@ -14,12 +14,37 @@ type Transaction = {
   amount: number;
 };
 
+type Invoice = {
+  id: number;
+  invoiceNo: string;
+  date: string;
+  dueDate: string;
+  customerName: string;
+  customerTax: string;
+  items: InvoiceItem[];
+  subtotal: number;
+  tax: number;
+  total: number;
+  status: 'Ödendi' | 'Beklemede' | 'Gecikmiş';
+  notes?: string;
+};
+
+type InvoiceItem = {
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+};
+
 export default function AccountingPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [isInvoiceDetailModalOpen, setIsInvoiceDetailModalOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
-  const [activeView, setActiveView] = useState<'table' | 'categories'>('table');
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [activeView, setActiveView] = useState<'table' | 'categories' | 'invoices'>('table');
 
   const [transactions, setTransactions] = useState<Transaction[]>([
     { id: 1, date: '2025-11-22', type: 'Gelir', category: 'Satış', desc: 'Günlük Market Satışları', method: 'Kredi Kartı', amount: 15450 },
@@ -34,6 +59,70 @@ export default function AccountingPage() {
   const [formData, setFormData] = useState({
     type: 'Gelir', category: '', desc: '', method: 'Nakit', amount: ''
   });
+
+  const [invoices, setInvoices] = useState<Invoice[]>([
+    {
+      id: 1,
+      invoiceNo: 'INV-2025-001',
+      date: '2025-11-15',
+      dueDate: '2025-12-15',
+      customerName: 'ABC Ltd. Şti.',
+      customerTax: '1234567890',
+      items: [
+        { description: 'Web Tasarım Hizmeti', quantity: 1, unitPrice: 25000, total: 25000 },
+        { description: 'Hosting (Yıllık)', quantity: 1, unitPrice: 5000, total: 5000 }
+      ],
+      subtotal: 30000,
+      tax: 5400,
+      total: 35400,
+      status: 'Ödendi',
+      notes: 'Ödeme havale ile alındı'
+    },
+    {
+      id: 2,
+      invoiceNo: 'INV-2025-002',
+      date: '2025-11-20',
+      dueDate: '2025-12-20',
+      customerName: 'XYZ Teknoloji A.Ş.',
+      customerTax: '9876543210',
+      items: [
+        { description: 'Yazılım Geliştirme', quantity: 40, unitPrice: 500, total: 20000 },
+        { description: 'Teknik Destek', quantity: 10, unitPrice: 300, total: 3000 }
+      ],
+      subtotal: 23000,
+      tax: 4140,
+      total: 27140,
+      status: 'Beklemede',
+      notes: '30 gün vadeli'
+    },
+    {
+      id: 3,
+      invoiceNo: 'INV-2025-003',
+      date: '2025-10-10',
+      dueDate: '2025-11-10',
+      customerName: 'DEF Danışmanlık',
+      customerTax: '5555555555',
+      items: [
+        { description: 'Danışmanlık Hizmeti', quantity: 20, unitPrice: 400, total: 8000 }
+      ],
+      subtotal: 8000,
+      tax: 1440,
+      total: 9440,
+      status: 'Gecikmiş',
+      notes: 'Ödeme takibi yapılıyor'
+    }
+  ]);
+
+  const [invoiceForm, setInvoiceForm] = useState({
+    customerName: '',
+    customerTax: '',
+    dueDate: '',
+    notes: ''
+  });
+
+  const [invoiceItems, setInvoiceItems] = useState<InvoiceItem[]>([
+    { description: '', quantity: 1, unitPrice: 0, total: 0 }
+  ]);
 
   // Modal açarken tipi belirle (Gelir mi Gider mi butona basıldı?)
   const openModal = (type: 'Gelir' | 'Gider') => {
@@ -99,6 +188,68 @@ export default function AccountingPage() {
     setTransactions(transactions.filter(trans => trans.id !== selectedTransaction.id));
     setIsDeleteModalOpen(false);
     setSelectedTransaction(null);
+  };
+
+  // Fatura fonksiyonları
+  const addInvoiceItem = () => {
+    setInvoiceItems([...invoiceItems, { description: '', quantity: 1, unitPrice: 0, total: 0 }]);
+  };
+
+  const removeInvoiceItem = (index: number) => {
+    if (invoiceItems.length > 1) {
+      setInvoiceItems(invoiceItems.filter((_, i) => i !== index));
+    }
+  };
+
+  const updateInvoiceItem = (index: number, field: keyof InvoiceItem, value: any) => {
+    const updated = [...invoiceItems];
+    updated[index] = { ...updated[index], [field]: value };
+    if (field === 'quantity' || field === 'unitPrice') {
+      updated[index].total = updated[index].quantity * updated[index].unitPrice;
+    }
+    setInvoiceItems(updated);
+  };
+
+  const calculateInvoiceTotals = () => {
+    const subtotal = invoiceItems.reduce((sum, item) => sum + item.total, 0);
+    const tax = subtotal * 0.18; // %18 KDV
+    const total = subtotal + tax;
+    return { subtotal, tax, total };
+  };
+
+  const handleCreateInvoice = (e: React.FormEvent) => {
+    e.preventDefault();
+    const { subtotal, tax, total } = calculateInvoiceTotals();
+    const invoiceNo = `INV-2025-${String(invoices.length + 1).padStart(3, '0')}`;
+    
+    const newInvoice: Invoice = {
+      id: Date.now(),
+      invoiceNo,
+      date: new Date().toISOString().split('T')[0],
+      dueDate: invoiceForm.dueDate,
+      customerName: invoiceForm.customerName,
+      customerTax: invoiceForm.customerTax,
+      items: invoiceItems,
+      subtotal,
+      tax,
+      total,
+      status: 'Beklemede',
+      notes: invoiceForm.notes
+    };
+    
+    setInvoices([newInvoice, ...invoices]);
+    setIsInvoiceModalOpen(false);
+    setInvoiceForm({ customerName: '', customerTax: '', dueDate: '', notes: '' });
+    setInvoiceItems([{ description: '', quantity: 1, unitPrice: 0, total: 0 }]);
+  };
+
+  const handleInvoiceStatusChange = (id: number, status: 'Ödendi' | 'Beklemede' | 'Gecikmiş') => {
+    setInvoices(invoices.map(inv => inv.id === id ? { ...inv, status } : inv));
+  };
+
+  const openInvoiceDetail = (invoice: Invoice) => {
+    setSelectedInvoice(invoice);
+    setIsInvoiceDetailModalOpen(true);
   };
 
   // Canlı hesaplamalar
@@ -184,6 +335,12 @@ export default function AccountingPage() {
             className={`px-5 py-3 rounded-xl font-bold transition border flex items-center gap-2 ${activeView === 'categories' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
           >
             <PieChart size={18} /> Kategoriler
+          </button>
+          <button 
+            onClick={() => setActiveView('invoices')}
+            className={`px-5 py-3 rounded-xl font-bold transition border flex items-center gap-2 ${activeView === 'invoices' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
+          >
+            <FileText size={18} /> Faturalar
           </button>
         </div>
       </div>
@@ -304,6 +461,119 @@ export default function AccountingPage() {
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- FATURALAR GÖRÜNÜMÜ --- */}
+      {activeView === 'invoices' && (
+        <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h2 className="text-lg font-bold text-gray-800">Fatura Yönetimi</h2>
+              <p className="text-sm text-gray-500 mt-0.5">Müşteri faturaları ve tahsilat takibi</p>
+            </div>
+            <button 
+              onClick={() => setIsInvoiceModalOpen(true)}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold shadow-lg shadow-indigo-200 transition flex items-center gap-2"
+            >
+              <Plus size={20} /> Yeni Fatura Oluştur
+            </button>
+          </div>
+
+          <div className="grid gap-4">
+            {invoices.map((invoice) => (
+              <div key={invoice.id} className="bg-white border border-gray-200 rounded-xl p-6 hover:shadow-md transition">
+                <div className="flex justify-between items-start">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-md">
+                        <FileText size={24} />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-lg text-gray-900">{invoice.invoiceNo}</h3>
+                        <p className="text-sm text-gray-500">{invoice.customerName}</p>
+                      </div>
+                    </div>
+                    
+                    <div className="grid grid-cols-3 gap-4 mb-4">
+                      <div>
+                        <span className="text-xs text-gray-500">Fatura Tarihi:</span>
+                        <p className="font-bold text-gray-900">{invoice.date}</p>
+                      </div>
+                      <div>
+                        <span className="text-xs text-gray-500">Vade Tarihi:</span>
+                        <p className="font-bold text-gray-900">{invoice.dueDate}</p>
+                      </div>
+                      <div>
+                        <span className="text-xs text-gray-500">Vergi No:</span>
+                        <p className="font-bold text-gray-900">{invoice.customerTax}</p>
+                      </div>
+                    </div>
+
+                    <div className="bg-gray-50 rounded-lg p-3 mb-3">
+                      <div className="flex justify-between text-sm mb-1">
+                        <span className="text-gray-600">Ara Toplam:</span>
+                        <span className="font-bold">₺{invoice.subtotal.toLocaleString()}</span>
+                      </div>
+                      <div className="flex justify-between text-sm mb-1">
+                        <span className="text-gray-600">KDV (%18):</span>
+                        <span className="font-bold">₺{invoice.tax.toLocaleString()}</span>
+                      </div>
+                      <div className="flex justify-between text-base border-t pt-2 mt-2">
+                        <span className="font-bold text-gray-800">Toplam:</span>
+                        <span className="font-bold text-indigo-600 text-lg">₺{invoice.total.toLocaleString()}</span>
+                      </div>
+                    </div>
+
+                    {invoice.notes && (
+                      <p className="text-xs text-gray-600 bg-yellow-50 p-2 rounded">
+                        <strong>Not:</strong> {invoice.notes}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-2 ml-4">
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold text-center ${
+                      invoice.status === 'Ödendi' ? 'bg-green-100 text-green-700' :
+                      invoice.status === 'Gecikmiş' ? 'bg-red-100 text-red-700' :
+                      'bg-yellow-100 text-yellow-700'
+                    }`}>
+                      {invoice.status}
+                    </span>
+                    
+                    {invoice.status !== 'Ödendi' && (
+                      <button
+                        onClick={() => handleInvoiceStatusChange(invoice.id, 'Ödendi')}
+                        className="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold transition"
+                      >
+                        Ödendi İşaretle
+                      </button>
+                    )}
+
+                    <button
+                      onClick={() => openInvoiceDetail(invoice)}
+                      className="p-2 border border-gray-300 rounded-lg text-gray-600 hover:bg-gray-50 transition"
+                      title="Detay"
+                    >
+                      <Eye size={16} />
+                    </button>
+                    <button
+                      className="p-2 border border-gray-300 rounded-lg text-gray-600 hover:bg-blue-50 hover:text-blue-600 transition"
+                      title="Yazdır"
+                    >
+                      <Printer size={16} />
+                    </button>
+                    <button
+                      className="p-2 border border-gray-300 rounded-lg text-gray-600 hover:bg-indigo-50 hover:text-indigo-600 transition"
+                      title="Gönder"
+                    >
+                      <Send size={16} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -477,6 +747,277 @@ export default function AccountingPage() {
                 </button>
                 <button onClick={confirmDeleteTransaction} className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold transition">
                   Sil
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- FATURA OLUŞTURMA MODALI --- */}
+      {isInvoiceModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setIsInvoiceModalOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden animate-in fade-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
+            <div className="px-6 py-4 border-b flex justify-between items-center bg-gradient-to-r from-indigo-50 to-purple-50">
+              <div>
+                <h3 className="font-bold text-lg text-indigo-800">Yeni Fatura Oluştur</h3>
+                <p className="text-xs text-gray-600 mt-0.5">Müşteri bilgileri ve fatura kalemleri</p>
+              </div>
+              <button onClick={() => setIsInvoiceModalOpen(false)} className="p-2 hover:bg-white/50 rounded-lg transition">
+                <X size={20} className="text-gray-600" />
+              </button>
+            </div>
+            
+            <form onSubmit={handleCreateInvoice} className="p-6 max-h-[75vh] overflow-y-auto">
+              {/* Müşteri Bilgileri */}
+              <div className="mb-6">
+                <h4 className="font-bold text-gray-800 mb-3">Müşteri Bilgileri</h4>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Müşteri Adı</label>
+                    <input 
+                      required 
+                      type="text" 
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none"
+                      value={invoiceForm.customerName}
+                      onChange={(e) => setInvoiceForm({...invoiceForm, customerName: e.target.value})}
+                      placeholder="Firma adı veya kişi adı"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Vergi No / TC Kimlik</label>
+                    <input 
+                      required 
+                      type="text" 
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none"
+                      value={invoiceForm.customerTax}
+                      onChange={(e) => setInvoiceForm({...invoiceForm, customerTax: e.target.value})}
+                      placeholder="10 veya 11 haneli numara"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Vade Tarihi</label>
+                    <input 
+                      required 
+                      type="date" 
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none"
+                      value={invoiceForm.dueDate}
+                      onChange={(e) => setInvoiceForm({...invoiceForm, dueDate: e.target.value})}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Notlar (Opsiyonel)</label>
+                    <input 
+                      type="text" 
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none"
+                      value={invoiceForm.notes}
+                      onChange={(e) => setInvoiceForm({...invoiceForm, notes: e.target.value})}
+                      placeholder="Ödeme şartları vs."
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Fatura Kalemleri */}
+              <div className="mb-6">
+                <div className="flex justify-between items-center mb-3">
+                  <h4 className="font-bold text-gray-800">Fatura Kalemleri</h4>
+                  <button 
+                    type="button"
+                    onClick={addInvoiceItem}
+                    className="px-3 py-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg text-sm font-bold transition flex items-center gap-1"
+                  >
+                    <Plus size={16} /> Kalem Ekle
+                  </button>
+                </div>
+                
+                <div className="space-y-3">
+                  {invoiceItems.map((item, index) => (
+                    <div key={index} className="grid grid-cols-12 gap-3 items-end p-3 bg-gray-50 rounded-lg border border-gray-200">
+                      <div className="col-span-5">
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Açıklama</label>
+                        <input 
+                          required 
+                          type="text" 
+                          className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                          value={item.description}
+                          onChange={(e) => updateInvoiceItem(index, 'description', e.target.value)}
+                          placeholder="Ürün/Hizmet açıklaması"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Miktar</label>
+                        <input 
+                          required 
+                          type="number" 
+                          min="1"
+                          className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                          value={item.quantity}
+                          onChange={(e) => updateInvoiceItem(index, 'quantity', Number(e.target.value))}
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Birim Fiyat</label>
+                        <input 
+                          required 
+                          type="number" 
+                          min="0"
+                          step="0.01"
+                          className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                          value={item.unitPrice}
+                          onChange={(e) => updateInvoiceItem(index, 'unitPrice', Number(e.target.value))}
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Toplam</label>
+                        <div className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-gray-100 font-bold text-gray-900">
+                          ₺{item.total.toLocaleString()}
+                        </div>
+                      </div>
+                      <div className="col-span-1 flex justify-center">
+                        {invoiceItems.length > 1 && (
+                          <button 
+                            type="button"
+                            onClick={() => removeInvoiceItem(index)}
+                            className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition"
+                            title="Kaldır"
+                          >
+                            <X size={18} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Fatura Özeti */}
+              <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
+                <h4 className="font-bold text-indigo-900 mb-3">Fatura Özeti</h4>
+                <div className="space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-700">Ara Toplam:</span>
+                    <span className="font-bold text-gray-900">₺{calculateInvoiceTotals().subtotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-700">KDV (%18):</span>
+                    <span className="font-bold text-gray-900">₺{calculateInvoiceTotals().tax.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-lg border-t border-indigo-300 pt-2 mt-2">
+                    <span className="font-bold text-indigo-900">Genel Toplam:</span>
+                    <span className="font-bold text-indigo-600">₺{calculateInvoiceTotals().total.toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+
+              <button 
+                type="submit" 
+                className="w-full py-3 rounded-xl text-white font-bold shadow-lg mt-6 bg-indigo-600 hover:bg-indigo-700 transition"
+              >
+                Faturayı Oluştur
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- FATURA DETAY MODALI --- */}
+      {isInvoiceDetailModalOpen && selectedInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setIsInvoiceDetailModalOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
+            <div className="px-6 py-4 border-b flex justify-between items-center bg-gradient-to-r from-indigo-50 to-purple-50">
+              <div>
+                <h3 className="font-bold text-lg text-indigo-800">Fatura Detayı</h3>
+                <p className="text-xs text-gray-600 mt-0.5">{selectedInvoice.invoiceNo}</p>
+              </div>
+              <button onClick={() => setIsInvoiceDetailModalOpen(false)} className="p-2 hover:bg-white/50 rounded-lg transition">
+                <X size={20} className="text-gray-600" />
+              </button>
+            </div>
+            
+            <div className="p-6 max-h-[75vh] overflow-y-auto">
+              {/* Fatura Başlığı */}
+              <div className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-6 rounded-xl mb-6">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h2 className="text-2xl font-bold mb-2">{selectedInvoice.invoiceNo}</h2>
+                    <p className="text-indigo-100">Fatura Tarihi: {selectedInvoice.date}</p>
+                    <p className="text-indigo-100">Vade Tarihi: {selectedInvoice.dueDate}</p>
+                  </div>
+                  <span className={`px-4 py-2 rounded-full text-sm font-bold ${
+                    selectedInvoice.status === 'Ödendi' ? 'bg-green-500 text-white' :
+                    selectedInvoice.status === 'Gecikmiş' ? 'bg-red-500 text-white' :
+                    'bg-yellow-500 text-white'
+                  }`}>
+                    {selectedInvoice.status}
+                  </span>
+                </div>
+              </div>
+
+              {/* Müşteri Bilgileri */}
+              <div className="mb-6 p-4 bg-gray-50 rounded-lg">
+                <h4 className="font-bold text-gray-800 mb-2">Müşteri Bilgileri</h4>
+                <p className="text-gray-900 font-bold">{selectedInvoice.customerName}</p>
+                <p className="text-sm text-gray-600">Vergi No: {selectedInvoice.customerTax}</p>
+              </div>
+
+              {/* Fatura Kalemleri */}
+              <div className="mb-6">
+                <h4 className="font-bold text-gray-800 mb-3">Fatura Kalemleri</h4>
+                <div className="border border-gray-200 rounded-lg overflow-hidden">
+                  <table className="w-full">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-4 py-2 text-left text-xs font-bold text-gray-600">Açıklama</th>
+                        <th className="px-4 py-2 text-center text-xs font-bold text-gray-600">Miktar</th>
+                        <th className="px-4 py-2 text-right text-xs font-bold text-gray-600">Birim Fiyat</th>
+                        <th className="px-4 py-2 text-right text-xs font-bold text-gray-600">Toplam</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {selectedInvoice.items.map((item, idx) => (
+                        <tr key={idx}>
+                          <td className="px-4 py-3 text-sm text-gray-900">{item.description}</td>
+                          <td className="px-4 py-3 text-sm text-center text-gray-900">{item.quantity}</td>
+                          <td className="px-4 py-3 text-sm text-right text-gray-900">₺{item.unitPrice.toLocaleString()}</td>
+                          <td className="px-4 py-3 text-sm text-right font-bold text-gray-900">₺{item.total.toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Toplam */}
+              <div className="bg-gray-50 rounded-lg p-4">
+                <div className="space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-600">Ara Toplam:</span>
+                    <span className="font-bold">₺{selectedInvoice.subtotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-600">KDV (%18):</span>
+                    <span className="font-bold">₺{selectedInvoice.tax.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-lg border-t pt-2 mt-2">
+                    <span className="font-bold text-gray-800">Genel Toplam:</span>
+                    <span className="font-bold text-indigo-600 text-xl">₺{selectedInvoice.total.toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+
+              {selectedInvoice.notes && (
+                <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                  <p className="text-sm text-gray-700"><strong>Not:</strong> {selectedInvoice.notes}</p>
+                </div>
+              )}
+
+              <div className="flex gap-3 mt-6">
+                <button className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold transition flex items-center justify-center gap-2">
+                  <Printer size={18} /> Yazdır
+                </button>
+                <button className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold transition flex items-center justify-center gap-2">
+                  <Send size={18} /> E-posta Gönder
                 </button>
               </div>
             </div>

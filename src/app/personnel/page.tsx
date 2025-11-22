@@ -27,12 +27,23 @@ type Leave = {
   reason: string;
 };
 
+type Shift = {
+  day: string;
+  morning: string[];
+  evening: string[];
+  night: string[];
+};
+
+type ShiftPeriod = 'morning' | 'evening' | 'night';
+
 export default function PersonnelPage() {
   const [activeTab, setActiveTab] = useState<'list' | 'shifts' | 'leaves'>('list');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string>('Pazartesi');
+  const [selectedPeriod, setSelectedPeriod] = useState<ShiftPeriod>('morning');
 
   // --- MOCK DATA ---
   const [employees, setEmployees] = useState<Employee[]>([
@@ -42,7 +53,7 @@ export default function PersonnelPage() {
     { id: 4, name: 'Ali Vural', dept: 'Üretim', role: 'Operatör', phone: '0544 888 77 66', email: 'ali@heptapus.com', salary: '20000', status: 'Aktif', type: 'Vardiyalı', hireDate: '2024-06-12' },
   ]);
 
-  const [shifts, setShifts] = useState([
+  const [shifts, setShifts] = useState<Shift[]>([
     { day: 'Pazartesi', morning: ['Ahmet Y.', 'Mehmet K.'], evening: ['Ali V.'], night: ['Veli K.'] },
     { day: 'Salı', morning: ['Ahmet Y.', 'Ayşe D.'], evening: ['Mehmet K.'], night: ['Ali V.'] },
     { day: 'Çarşamba', morning: ['Ayşe D.', 'Veli K.'], evening: ['Ahmet Y.'], night: ['Mehmet K.'] },
@@ -115,6 +126,58 @@ export default function PersonnelPage() {
     setLeaves(leaves.map(leave => 
       leave.id === id ? { ...leave, status: action } : leave
     ));
+  };
+
+  // Vardiya personel ekleme
+  const handleAddToShift = (employeeName: string) => {
+    setShifts(shifts.map(shift => {
+      if (shift.day === selectedDay) {
+        // Aynı kişi aynı günde başka vardiyada var mı kontrol et
+        const isInOtherShift = shift.morning.includes(employeeName) || 
+                               shift.evening.includes(employeeName) || 
+                               shift.night.includes(employeeName);
+        
+        if (isInOtherShift && !shift[selectedPeriod].includes(employeeName)) {
+          alert(`${employeeName} zaten ${shift.day} günü başka bir vardiyada!`);
+          return shift;
+        }
+        
+        // Aynı vardiyada zaten var mı?
+        if (shift[selectedPeriod].includes(employeeName)) {
+          return shift;
+        }
+        
+        return {
+          ...shift,
+          [selectedPeriod]: [...shift[selectedPeriod], employeeName]
+        };
+      }
+      return shift;
+    }));
+  };
+
+  // Vardiya personel çıkarma
+  const handleRemoveFromShift = (day: string, period: ShiftPeriod, employeeName: string) => {
+    setShifts(shifts.map(shift => {
+      if (shift.day === day) {
+        return {
+          ...shift,
+          [period]: shift[period].filter(name => name !== employeeName)
+        };
+      }
+      return shift;
+    }));
+  };
+
+  // Mevcut vardiyada olan personeli getir
+  const getCurrentShiftEmployees = () => {
+    const currentShift = shifts.find(s => s.day === selectedDay);
+    return currentShift ? currentShift[selectedPeriod] : [];
+  };
+
+  // Vardiyaya eklenebilecek personelleri getir (Vardiyalı çalışanlar)
+  const getAvailableEmployees = () => {
+    return employees.filter(emp => emp.type === 'Vardiyalı');
   };
 
   return (
@@ -276,17 +339,53 @@ export default function PersonnelPage() {
                                     <td className="border p-4 font-bold text-gray-700">{shift.day}</td>
                                     <td className="border p-4">
                                         <div className="flex gap-2 flex-wrap">
-                                            {shift.morning.map((p, i) => <span key={i} className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs font-bold">{p}</span>)}
+                                            {shift.morning.map((p, i) => (
+                                                <span key={i} className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs font-bold flex items-center gap-1 group">
+                                                    {p}
+                                                    <button 
+                                                        onClick={() => handleRemoveFromShift(shift.day, 'morning', p)}
+                                                        className="opacity-0 group-hover:opacity-100 hover:text-red-600 transition"
+                                                        title="Çıkar"
+                                                    >
+                                                        <X size={12} />
+                                                    </button>
+                                                </span>
+                                            ))}
+                                            {shift.morning.length === 0 && <span className="text-xs text-gray-400 italic">Atama yok</span>}
                                         </div>
                                     </td>
                                     <td className="border p-4">
                                          <div className="flex gap-2 flex-wrap">
-                                            {shift.evening.map((p, i) => <span key={i} className="px-2 py-1 bg-orange-100 text-orange-800 rounded text-xs font-bold">{p}</span>)}
+                                            {shift.evening.map((p, i) => (
+                                                <span key={i} className="px-2 py-1 bg-orange-100 text-orange-800 rounded text-xs font-bold flex items-center gap-1 group">
+                                                    {p}
+                                                    <button 
+                                                        onClick={() => handleRemoveFromShift(shift.day, 'evening', p)}
+                                                        className="opacity-0 group-hover:opacity-100 hover:text-red-600 transition"
+                                                        title="Çıkar"
+                                                    >
+                                                        <X size={12} />
+                                                    </button>
+                                                </span>
+                                            ))}
+                                            {shift.evening.length === 0 && <span className="text-xs text-gray-400 italic">Atama yok</span>}
                                         </div>
                                     </td>
                                     <td className="border p-4">
                                          <div className="flex gap-2 flex-wrap">
-                                            {shift.night.map((p, i) => <span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-bold">{p}</span>)}
+                                            {shift.night.map((p, i) => (
+                                                <span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-bold flex items-center gap-1 group">
+                                                    {p}
+                                                    <button 
+                                                        onClick={() => handleRemoveFromShift(shift.day, 'night', p)}
+                                                        className="opacity-0 group-hover:opacity-100 hover:text-red-600 transition"
+                                                        title="Çıkar"
+                                                    >
+                                                        <X size={12} />
+                                                    </button>
+                                                </span>
+                                            ))}
+                                            {shift.night.length === 0 && <span className="text-xs text-gray-400 italic">Atama yok</span>}
                                         </div>
                                     </td>
                                 </tr>
@@ -461,50 +560,140 @@ export default function PersonnelPage() {
       {/* VARDIYA DÜZENLEME MODAL */}
       {isShiftModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200" onClick={() => setIsShiftModalOpen(false)}>
-          <div className="bg-white rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl animate-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl animate-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
             <div className="px-6 py-4 border-b flex justify-between items-center bg-gradient-to-r from-blue-50 to-indigo-50">
                 <div>
-                  <h3 className="font-bold text-lg text-gray-800">Vardiya Planı Düzenle</h3>
-                  <p className="text-xs text-gray-500 mt-0.5">Haftalık vardiya atamaları</p>
+                  <h3 className="font-bold text-lg text-gray-800">Vardiya Planı Oluştur</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">Gün ve vardiya seçerek personel atayın</p>
                 </div>
                 <button onClick={() => setIsShiftModalOpen(false)} className="p-2 hover:bg-gray-100 rounded-lg transition">
                   <X className="text-gray-400 hover:text-red-500 transition"/>
                 </button>
             </div>
             <div className="p-6 max-h-[70vh] overflow-y-auto">
-              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
-                <p className="text-sm text-yellow-800">
-                  <strong>Not:</strong> Bu demo sürümde vardiya düzenleme işlevi gösterim amaçlıdır. 
-                  Gerçek uygulamada buradan personel seçip vardiyalara atama yapabilirsiniz.
-                </p>
+              {/* Gün ve Vardiya Seçimi */}
+              <div className="grid grid-cols-2 gap-4 mb-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Gün Seçin</label>
+                  <select 
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none font-bold"
+                    value={selectedDay}
+                    onChange={(e) => setSelectedDay(e.target.value)}
+                  >
+                    <option value="Pazartesi">Pazartesi</option>
+                    <option value="Salı">Salı</option>
+                    <option value="Çarşamba">Çarşamba</option>
+                    <option value="Perşembe">Perşembe</option>
+                    <option value="Cuma">Cuma</option>
+                    <option value="Cumartesi">Cumartesi</option>
+                    <option value="Pazar">Pazar</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Vardiya Seçin</label>
+                  <select 
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none font-bold"
+                    value={selectedPeriod}
+                    onChange={(e) => setSelectedPeriod(e.target.value as ShiftPeriod)}
+                  >
+                    <option value="morning">🌅 Sabah Vardiyası (08:00 - 16:00)</option>
+                    <option value="evening">🌆 Akşam Vardiyası (16:00 - 00:00)</option>
+                    <option value="night">🌙 Gece Vardiyası (00:00 - 08:00)</option>
+                  </select>
+                </div>
               </div>
-              <div className="grid gap-4">
-                {employees.filter(e => e.type === 'Vardiyalı').map(emp => (
-                  <div key={emp.id} className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:bg-gray-50">
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold">
-                        {emp.name.charAt(0)}
+
+              {/* Mevcut Vardiya Durumu */}
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="font-bold text-blue-900">
+                    {selectedDay} - {selectedPeriod === 'morning' ? 'Sabah' : selectedPeriod === 'evening' ? 'Akşam' : 'Gece'} Vardiyası
+                  </h4>
+                  <span className="text-sm text-blue-700 font-bold">
+                    {getCurrentShiftEmployees().length} Kişi
+                  </span>
+                </div>
+                <div className="flex gap-2 flex-wrap">
+                  {getCurrentShiftEmployees().length > 0 ? (
+                    getCurrentShiftEmployees().map((name, idx) => (
+                      <span key={idx} className="px-3 py-1 bg-blue-600 text-white rounded-full text-xs font-bold flex items-center gap-1.5">
+                        {name}
+                        <button 
+                          onClick={() => handleRemoveFromShift(selectedDay, selectedPeriod, name)}
+                          className="hover:text-red-300 transition"
+                          title="Vardiyadan Çıkar"
+                        >
+                          <X size={14} />
+                        </button>
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-sm text-blue-600 italic">Bu vardiyaya henüz personel atanmamış</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Personel Listesi */}
+              <div>
+                <h4 className="font-bold text-gray-800 mb-3">Vardiyalı Personeller</h4>
+                <div className="grid gap-3">
+                  {getAvailableEmployees().map(emp => {
+                    const isInCurrentShift = getCurrentShiftEmployees().includes(emp.name);
+                    const currentDayShift = shifts.find(s => s.day === selectedDay);
+                    const isInOtherShiftToday = currentDayShift && (
+                      (selectedPeriod !== 'morning' && currentDayShift.morning.includes(emp.name)) ||
+                      (selectedPeriod !== 'evening' && currentDayShift.evening.includes(emp.name)) ||
+                      (selectedPeriod !== 'night' && currentDayShift.night.includes(emp.name))
+                    );
+
+                    return (
+                      <div 
+                        key={emp.id} 
+                        className={`flex items-center justify-between p-3 border rounded-lg transition ${
+                          isInCurrentShift 
+                            ? 'border-blue-500 bg-blue-50' 
+                            : isInOtherShiftToday
+                            ? 'border-gray-300 bg-gray-100 opacity-50'
+                            : 'border-gray-200 hover:bg-gray-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="h-9 w-9 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm">
+                            {emp.name.charAt(0)}
+                          </div>
+                          <div>
+                            <div className="font-bold text-gray-900 text-sm">{emp.name}</div>
+                            <div className="text-xs text-gray-500">{emp.dept} - {emp.role}</div>
+                          </div>
+                        </div>
+                        {isInOtherShiftToday ? (
+                          <span className="text-xs text-gray-500 italic">Başka vardiyada</span>
+                        ) : isInCurrentShift ? (
+                          <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-bold">✓ Atandı</span>
+                        ) : (
+                          <button
+                            onClick={() => handleAddToShift(emp.name)}
+                            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1"
+                          >
+                            <Plus size={14} /> Vardiyaya Ekle
+                          </button>
+                        )}
                       </div>
-                      <div>
-                        <div className="font-bold text-gray-900">{emp.name}</div>
-                        <div className="text-xs text-gray-500">{emp.dept} - {emp.role}</div>
-                      </div>
+                    );
+                  })}
+                  {getAvailableEmployees().length === 0 && (
+                    <div className="text-center py-8 text-gray-500">
+                      <User size={36} className="mx-auto mb-2 text-gray-300" />
+                      <p className="text-sm font-bold">Vardiyalı personel bulunamadı</p>
+                      <p className="text-xs mt-1">Personel eklerken "Vardiyalı" tipini seçin</p>
                     </div>
-                    <div className="flex gap-2">
-                      <span className="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-xs font-bold">Sabah</span>
-                      <span className="px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-xs font-bold">Akşam</span>
-                      <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-bold">Gece</span>
-                    </div>
-                  </div>
-                ))}
+                  )}
+                </div>
               </div>
             </div>
             <div className="px-6 py-4 border-t bg-gray-50 flex justify-end gap-3">
-              <button onClick={() => setIsShiftModalOpen(false)} className="px-4 py-2 border border-gray-300 rounded-lg font-bold text-gray-700 hover:bg-gray-100 transition">
-                İptal
-              </button>
-              <button className="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition">
-                Kaydet
+              <button onClick={() => setIsShiftModalOpen(false)} className="px-5 py-2.5 border border-gray-300 rounded-lg font-bold text-gray-700 hover:bg-gray-100 transition">
+                Kapat
               </button>
             </div>
           </div>

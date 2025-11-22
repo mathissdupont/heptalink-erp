@@ -1,0 +1,817 @@
+"use client";
+import React, { useState } from 'react';
+import DashboardLayout from '@/components/DashboardLayout';
+import { Package, Box, QrCode, Plus, Minus, Search, AlertTriangle, Monitor, Truck, X, Printer, UserPlus, Filter, TrendingUp, TrendingDown, BarChart3, Download, Edit, Trash2 } from 'lucide-react';
+
+// Tip Tanımları (Types)
+interface StockItem {
+  id: number;
+  barcode: string;
+  name: string;
+  category: string;
+  quantity: number;
+  minStock: number;
+  price: string;
+  location?: string;
+  supplier?: string;
+}
+
+interface Asset {
+  id: number;
+  name: string;
+  serial: string;
+  category: string; // IT, Araç, Mobilya
+  assignedTo: string; // Personel adı veya "-"
+  status: 'Kullanımda' | 'Boşta' | 'Bakımda';
+  purchaseDate: string;
+  value?: string;
+}
+
+type StockMovement = {
+  id: number;
+  itemName: string;
+  type: 'Giriş' | 'Çıkış';
+  quantity: number;
+  date: string;
+  user: string;
+};
+
+export default function InventoryPage() {
+  // Sekme Yönetimi (Stoklar vs Demirbaşlar vs Hareketler)
+  const [activeTab, setActiveTab] = useState<'stocks' | 'assets' | 'movements'>('stocks');
+  
+  // Modal Yönetimi
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isAssetAssignModalOpen, setIsAssetAssignModalOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
+  const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('Tümü');
+
+  // --- STOK VERİLERİ VE YÖNETİMİ ---
+  const [stocks, setStocks] = useState<StockItem[]>([
+    { id: 101, barcode: '869000152', name: 'Dell Latitude 3520', category: 'IT Ekipman', quantity: 5, minStock: 10, price: '25000', location: 'Depo A-12', supplier: 'Dell Türkiye' },
+    { id: 102, barcode: '869000233', name: 'Vida M5x20', category: 'Hırdavat', quantity: 1200, minStock: 500, price: '0.50', location: 'Raf B-05', supplier: 'Makina Ltd.' },
+    { id: 103, barcode: '869000555', name: 'A4 Kağıt (Koli)', category: 'Kırtasiye', quantity: 3, minStock: 5, price: '120', location: 'Depo C-01', supplier: 'Kağıt A.Ş.' },
+    { id: 104, barcode: '869000666', name: 'iPhone 15 Pro', category: 'IT Ekipman', quantity: 2, minStock: 3, price: '45000', location: 'Depo A-08', supplier: 'Apple Türkiye' },
+    { id: 105, barcode: '869000777', name: 'Toner HP LaserJet', category: 'Kırtasiye', quantity: 18, minStock: 10, price: '850', location: 'Raf C-12', supplier: 'HP Store' },
+  ]);
+
+  // --- STOK HAREKETLERİ ---
+  const [movements, setMovements] = useState<StockMovement[]>([
+    { id: 1, itemName: 'Dell Latitude 3520', type: 'Giriş', quantity: 10, date: '2025-11-20', user: 'Admin' },
+    { id: 2, itemName: 'A4 Kağıt (Koli)', type: 'Çıkış', quantity: 2, date: '2025-11-21', user: 'Ayşe D.' },
+    { id: 3, itemName: 'Vida M5x20', type: 'Giriş', quantity: 500, date: '2025-11-22', user: 'Mehmet K.' },
+  ]);
+
+  // Hızlı Stok Giriş/Çıkış Fonksiyonu
+  const updateStock = (id: number, change: number) => {
+    setStocks(stocks.map(item => {
+      if (item.id === id) {
+        const newQty = item.quantity + change;
+        // Hareket kaydı ekle
+        if (change !== 0) {
+          const newMovement: StockMovement = {
+            id: Date.now(),
+            itemName: item.name,
+            type: change > 0 ? 'Giriş' : 'Çıkış',
+            quantity: Math.abs(change),
+            date: new Date().toISOString().split('T')[0],
+            user: 'Admin'
+          };
+          setMovements([newMovement, ...movements]);
+        }
+        return { ...item, quantity: newQty < 0 ? 0 : newQty }; // Eksiye düşmeyi engelle
+      }
+      return item;
+    }));
+  };
+
+  // Stok Düzenleme Modal Aç
+  const handleEditStock = (item: StockItem) => {
+    setSelectedItem(item);
+    setStockForm({
+      name: item.name,
+      barcode: item.barcode,
+      category: item.category,
+      price: item.price,
+      minStock: String(item.minStock),
+      quantity: String(item.quantity),
+      location: item.location || '',
+      supplier: item.supplier || ''
+    });
+    setIsEditModalOpen(true);
+  };
+
+  // Stok Düzenleme Kaydet
+  const handleUpdateStock = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedItem) return;
+    setStocks(stocks.map(item => item.id === selectedItem.id ? {
+      ...item,
+      name: stockForm.name,
+      barcode: stockForm.barcode,
+      category: stockForm.category,
+      price: stockForm.price,
+      minStock: Number(stockForm.minStock),
+      quantity: Number(stockForm.quantity),
+      location: stockForm.location,
+      supplier: stockForm.supplier
+    } : item));
+    setIsEditModalOpen(false);
+    setSelectedItem(null);
+    setStockForm({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '' });
+  };
+
+  // Stok Silme Modal Aç
+  const handleDeleteStock = (item: StockItem) => {
+    setSelectedItem(item);
+    setIsDeleteModalOpen(true);
+  };
+
+  // Stok Silme Onayla
+  const confirmDeleteStock = () => {
+    if (!selectedItem) return;
+    setStocks(stocks.filter(item => item.id !== selectedItem.id));
+    setIsDeleteModalOpen(false);
+    setSelectedItem(null);
+  };
+
+  // Demirbaş Zimmet Modal Aç
+  const handleAssetAssign = (asset: Asset) => {
+    setSelectedAsset(asset);
+    setAssetForm({
+      name: asset.name,
+      serial: asset.serial,
+      category: asset.category,
+      assignedTo: asset.assignedTo === '-' ? '' : asset.assignedTo,
+      status: asset.status,
+      value: asset.value || ''
+    });
+    setIsAssetAssignModalOpen(true);
+  };
+
+  // Demirbaş Güncelleme Kaydet
+  const handleUpdateAsset = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedAsset) return;
+    setAssets(assets.map(asset => asset.id === selectedAsset.id ? {
+      ...asset,
+      name: assetForm.name,
+      serial: assetForm.serial,
+      category: assetForm.category,
+      assignedTo: assetForm.assignedTo || '-',
+      status: assetForm.status as any,
+      value: assetForm.value
+    } : asset));
+    setIsAssetAssignModalOpen(false);
+    setSelectedAsset(null);
+    setAssetForm({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
+  };
+
+  // --- DEMİRBAŞ (ASSET) VERİLERİ ---
+  const [assets, setAssets] = useState<Asset[]>([
+    { id: 1, name: 'Forklift #1', serial: 'SN-2023-001', category: 'Araç', assignedTo: 'Mehmet Kaya', status: 'Kullanımda', purchaseDate: '2023-01-15', value: '285000' },
+    { id: 2, name: 'MacBook Pro M2', serial: 'C02XY...', category: 'IT', assignedTo: '-', status: 'Boşta', purchaseDate: '2024-05-20', value: '65000' },
+    { id: 3, name: 'Cisco Router XE-550', serial: 'CSC-2024-789', category: 'IT', assignedTo: 'IT Odası', status: 'Kullanımda', purchaseDate: '2024-03-10', value: '28000' },
+    { id: 4, name: 'Toyota Hilux (Lojistik)', serial: '34ABC123', category: 'Araç', assignedTo: 'Ali Veli', status: 'Kullanımda', purchaseDate: '2022-08-01', value: '1250000' },
+  ]);
+
+  // --- FORM STATE ---
+  const [stockForm, setStockForm] = useState({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '' });
+  const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
+
+  // Filtrelenmiş stoklar
+  const filteredStocks = stocks.filter(item => {
+    const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                          item.barcode.includes(searchQuery);
+    const matchesCategory = selectedCategory === 'Tümü' || item.category === selectedCategory;
+    return matchesSearch && matchesCategory;
+  });
+
+  // Kategoriler
+  const categories = ['Tümü', ...Array.from(new Set(stocks.map(s => s.category)))];
+
+  // İstatistikler
+  const criticalStockCount = stocks.filter(s => s.quantity <= s.minStock).length;
+  const totalStockValue = stocks.reduce((acc, s) => acc + (s.quantity * Number(s.price)), 0);
+  const totalAssetValue = assets.reduce((acc, a) => acc + Number(a.value || 0), 0);
+
+  // Yeni Kayıt Ekleme
+  const handleAddItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (activeTab === 'stocks') {
+      const newItem: StockItem = {
+        id: Date.now(),
+        name: stockForm.name,
+        barcode: stockForm.barcode,
+        category: stockForm.category,
+        price: stockForm.price,
+        minStock: Number(stockForm.minStock),
+        quantity: Number(stockForm.quantity),
+        location: stockForm.location,
+        supplier: stockForm.supplier
+      };
+      setStocks([...stocks, newItem]);
+      // Hareket kaydı ekle
+      const newMovement: StockMovement = {
+        id: Date.now(),
+        itemName: stockForm.name,
+        type: 'Giriş',
+        quantity: Number(stockForm.quantity),
+        date: new Date().toISOString().split('T')[0],
+        user: 'Admin'
+      };
+      setMovements([newMovement, ...movements]);
+    } else {
+      const newAsset: Asset = {
+        id: Date.now(),
+        name: assetForm.name,
+        serial: assetForm.serial,
+        category: assetForm.category,
+        assignedTo: assetForm.assignedTo || '-',
+        status: assetForm.status as any,
+        purchaseDate: new Date().toISOString().split('T')[0],
+        value: assetForm.value
+      };
+      setAssets([...assets, newAsset]);
+    }
+    setIsModalOpen(false);
+    // Formları temizle
+    setStockForm({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '' });
+    setAssetForm({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
+  };
+
+  return (
+    <DashboardLayout title="Varlık ve Stok Yönetimi">
+      
+      {/* KPI Kartları */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition">
+          <div className="flex items-center justify-between mb-3">
+            <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+              <Package size={24} />
+            </div>
+            <TrendingUp className="text-green-500" size={20} />
+          </div>
+          <p className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-1">Toplam Ürün Çeşidi</p>
+          <h3 className="text-3xl font-bold text-gray-900">{stocks.length}</h3>
+        </div>
+
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition">
+          <div className="flex items-center justify-between mb-3">
+            <div className="p-3 bg-red-50 text-red-600 rounded-xl">
+              <AlertTriangle size={24} />
+            </div>
+            <TrendingDown className="text-red-500" size={20} />
+          </div>
+          <p className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-1">Kritik Stok</p>
+          <h3 className="text-3xl font-bold text-red-600">{criticalStockCount}</h3>
+        </div>
+
+        <div className="bg-gradient-to-br from-blue-500 to-blue-600 p-6 rounded-2xl shadow-lg text-white">
+          <div className="flex items-center justify-between mb-3">
+            <div className="p-3 bg-white/20 rounded-xl">
+              <BarChart3 size={24} />
+            </div>
+          </div>
+          <p className="text-blue-100 text-xs font-bold uppercase tracking-wider mb-1">Stok Değeri</p>
+          <h3 className="text-2xl font-bold">₺{totalStockValue.toLocaleString()}</h3>
+        </div>
+
+        <div className="bg-gradient-to-br from-indigo-500 to-indigo-600 p-6 rounded-2xl shadow-lg text-white">
+          <div className="flex items-center justify-between mb-3">
+            <div className="p-3 bg-white/20 rounded-xl">
+              <Monitor size={24} />
+            </div>
+          </div>
+          <p className="text-indigo-100 text-xs font-bold uppercase tracking-wider mb-1">Demirbaş Değeri</p>
+          <h3 className="text-2xl font-bold">₺{totalAssetValue.toLocaleString()}</h3>
+        </div>
+      </div>
+
+      {/* Üst Sekmeler (Tabs) */}
+      <div className="flex space-x-1 bg-gray-200 p-1 rounded-xl w-fit mb-6">
+        <button 
+          onClick={() => setActiveTab('stocks')}
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'stocks' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+        >
+          <Package size={18} /> Ürün Stokları
+        </button>
+        <button 
+          onClick={() => setActiveTab('assets')}
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'assets' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+        >
+          <Monitor size={18} /> Demirbaşlar
+        </button>
+        <button 
+          onClick={() => setActiveTab('movements')}
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'movements' ? 'bg-white text-green-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+        >
+          <TrendingUp size={18} /> Stok Hareketleri
+        </button>
+      </div>
+
+      {/* Aksiyon Barı */}
+      <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6 bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
+        <div className="flex gap-3 w-full md:w-auto">
+          <div className="relative flex-1 md:flex-initial">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+            <input 
+              type="text" 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={activeTab === 'stocks' ? "Barkod veya ürün ara..." : activeTab === 'assets' ? "Seri no ara..." : "Hareket ara..."}
+              className="pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg md:w-72 w-full focus:outline-none focus:ring-2 focus:ring-blue-500 transition" 
+            />
+          </div>
+          {activeTab === 'stocks' && (
+            <select 
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="px-3 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+            >
+              {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+            </select>
+          )}
+        </div>
+        <div className="flex gap-2 w-full md:w-auto">
+          <button className="p-2.5 border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 transition">
+            <Download size={20} />
+          </button>
+          {activeTab !== 'movements' && (
+            <button 
+              onClick={() => setIsModalOpen(true)}
+              className={`px-4 py-2.5 rounded-lg text-white font-bold flex items-center gap-2 shadow-lg transition flex-1 md:flex-initial justify-center ${activeTab === 'stocks' ? 'bg-blue-600 hover:bg-blue-700 shadow-blue-200' : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200'}`}
+            >
+              <Plus size={20} />
+              {activeTab === 'stocks' ? 'Yeni Ürün Ekle' : 'Yeni Demirbaş Ekle'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* --- STOK TABLOSU GÖRÜNÜMÜ --- */}
+      {activeTab === 'stocks' && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
+          <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Ürün Detayı</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Kategori</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Lokasyon</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Stok Durumu</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Birim Fiyat</th>
+                <th className="px-6 py-4 text-right text-xs font-semibold text-gray-500 uppercase">Hızlı İşlem</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {filteredStocks.map((item) => {
+                const isCritical = item.quantity <= item.minStock;
+                return (
+                  <tr key={item.id} className={`hover:bg-gray-50 transition ${isCritical ? 'bg-red-50/30' : ''}`}>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="bg-gray-100 p-2 rounded-lg text-gray-600"><Box size={20} /></div>
+                        <div>
+                          <div className="font-bold text-gray-900">{item.name}</div>
+                          <div className="text-xs text-gray-500 flex items-center gap-1"><QrCode size={12} /> {item.barcode}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <span className="px-2 py-1 rounded bg-gray-100 text-xs font-medium text-gray-600 border border-gray-200">{item.category}</span>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      <div className="flex items-center gap-1">
+                        <Package size={14} className="text-gray-400" />
+                        {item.location || 'Belirtilmemiş'}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-sm font-bold ${isCritical ? 'text-red-600' : 'text-gray-800'}`}>
+                          {item.quantity} Adet
+                        </span>
+                        {isCritical && (
+                          <div className="group relative">
+                            <AlertTriangle size={16} className="text-red-500 cursor-help" />
+                            <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-black text-white text-xs rounded opacity-0 group-hover:opacity-100 transition w-max">
+                              Kritik Seviye (Min: {item.minStock})
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="w-24 h-1.5 bg-gray-200 rounded-full mt-1.5 overflow-hidden">
+                        <div 
+                          className={`h-full rounded-full ${isCritical ? 'bg-red-500' : 'bg-green-500'}`} 
+                          style={{ width: `${Math.min((item.quantity / (item.minStock * 3)) * 100, 100)}%` }}
+                        ></div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900">₺{Number(item.price).toLocaleString()}</td>
+                    <td className="px-6 py-4 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <button onClick={() => updateStock(item.id, -1)} className="p-1.5 rounded-lg border border-gray-300 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition" title="Stok Azalt">
+                          <Minus size={16} />
+                        </button>
+                        <button onClick={() => updateStock(item.id, 1)} className="p-1.5 rounded-lg border border-gray-300 hover:bg-green-50 hover:text-green-600 hover:border-green-200 transition" title="Stok Arttır">
+                          <Plus size={16} />
+                        </button>
+                        <button onClick={() => handleEditStock(item)} className="p-1.5 border rounded-lg hover:bg-blue-50 text-gray-500 hover:text-blue-600 transition" title="Düzenle">
+                          <Printer size={16}/>
+                        </button>
+                        <button onClick={() => handleDeleteStock(item)} className="p-1.5 border rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-600 transition" title="Sil">
+                          <X size={16}/>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          </div>
+          {filteredStocks.length === 0 && (
+            <div className="p-12 text-center text-gray-500">
+              <Package size={48} className="mx-auto mb-3 text-gray-300" />
+              <p className="font-bold">Sonuç bulunamadı</p>
+              <p className="text-sm">Arama kriterlerinizi değiştirip tekrar deneyin</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* --- DEMİRBAŞ KART GÖRÜNÜMÜ --- */}
+      {activeTab === 'assets' && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
+          {assets.map((asset) => (
+            <div key={asset.id} className="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 hover:shadow-md transition group">
+              <div className="flex justify-between items-start mb-4">
+                <div className={`h-12 w-12 rounded-xl flex items-center justify-center text-white shadow-md ${asset.category === 'Araç' ? 'bg-orange-500' : 'bg-indigo-500'}`}>
+                  {asset.category === 'Araç' ? <Truck size={24} /> : <Monitor size={24} />}
+                </div>
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                  asset.status === 'Kullanımda' ? 'bg-blue-100 text-blue-700' : 
+                  asset.status === 'Boşta' ? 'bg-gray-100 text-gray-700' : 'bg-yellow-100 text-yellow-700'
+                }`}>
+                  {asset.status}
+                </span>
+              </div>
+              <h4 className="font-bold text-lg text-gray-900 mb-1">{asset.name}</h4>
+              <p className="text-xs text-gray-400 font-mono mb-4 uppercase">SN: {asset.serial}</p>
+              
+              <div className="space-y-2 border-t border-gray-100 pt-4">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Zimmetli:</span>
+                  <span className="font-medium text-gray-900">{asset.assignedTo}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Alım Tarihi:</span>
+                  <span className="font-medium text-gray-900">{asset.purchaseDate}</span>
+                </div>
+                <div className="flex justify-between text-sm border-t pt-2">
+                  <span className="text-gray-500">Değer:</span>
+                  <span className="font-bold text-indigo-600">₺{Number(asset.value || 0).toLocaleString()}</span>
+                </div>
+                <button onClick={() => handleAssetAssign(asset)} className="w-full mt-2 py-2 border border-indigo-200 rounded-lg text-sm font-bold text-indigo-600 hover:bg-indigo-50 flex items-center justify-center gap-2 transition">
+                    <UserPlus size={16}/> Zimmetle / Düzenle
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* --- STOK HAREKETLER\u0130 TABLOSU --- */}
+      {activeTab === 'movements' && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
+          <div className="p-6 border-b border-gray-100">
+            <h3 className="font-bold text-lg text-gray-800">Stok Giri\u015f/\u00c7\u0131k\u0131\u015f Hareketleri</h3>
+            <p className="text-sm text-gray-500 mt-1">Son 30 g\u00fcn i\u00e7inde ger\u00e7ekle\u015fen t\u00fcm stok hareketlerini burada g\u00f6r\u00fcnt\u00fcleyebilirsiniz</p>
+          </div>
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Tarih</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">\u00dcr\u00fcn</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Hareket Tipi</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Miktar</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">Kullan\u0131c\u0131</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {movements.map((mov) => (
+                <tr key={mov.id} className="hover:bg-gray-50 transition">
+                  <td className="px-6 py-4 text-sm text-gray-600 font-mono">{mov.date}</td>
+                  <td className="px-6 py-4 text-sm font-medium text-gray-900">{mov.itemName}</td>
+                  <td className="px-6 py-4">
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold ${
+                      mov.type === 'Giri\u015f' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                    }`}>
+                      {mov.type === 'Giri\u015f' ? '\u2191' : '\u2193'} {mov.type}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 text-sm font-bold text-gray-900">{mov.quantity} Adet</td>
+                  <td className="px-6 py-4 text-sm text-gray-600">{mov.user}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* --- YENİ ÜRÜN/DEMİRBAŞ EKLEME MODALI --- */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setIsModalOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
+            <div className={`px-6 py-4 border-b flex justify-between items-center ${activeTab === 'stocks' ? 'bg-gradient-to-r from-blue-50 to-blue-100' : 'bg-gradient-to-r from-indigo-50 to-indigo-100'}`}>
+              <div>
+                <h3 className={`font-bold text-lg ${activeTab === 'stocks' ? 'text-blue-800' : 'text-indigo-800'}`}>
+                  {activeTab === 'stocks' ? 'Yeni Stok Kartı' : 'Yeni Demirbaş Kaydı'}
+                </h3>
+                <p className="text-xs text-gray-600 mt-0.5">Eksik bilgi bırakmayın</p>
+              </div>
+              <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-white/50 rounded-lg transition"><X size={20} className="text-gray-600" /></button>
+            </div>
+            
+            <form onSubmit={handleAddItem} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+              {activeTab === 'stocks' ? (
+                // STOK FORMU
+                <>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Ürün Adı</label>
+                    <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                      value={stockForm.name} onChange={e => setStockForm({...stockForm, name: e.target.value})} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Barkod</label>
+                      <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                        value={stockForm.barcode} onChange={e => setStockForm({...stockForm, barcode: e.target.value})} />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Kategori</label>
+                      <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                        value={stockForm.category} onChange={e => setStockForm({...stockForm, category: e.target.value})} />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Başlangıç Stoğu</label>
+                      <input required type="number" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                        value={stockForm.quantity} onChange={e => setStockForm({...stockForm, quantity: e.target.value})} />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Min. Stok (Uyarı)</label>
+                      <input required type="number" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                        value={stockForm.minStock} onChange={e => setStockForm({...stockForm, minStock: e.target.value})} />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Birim Fiyat (₺)</label>
+                      <input required type="number" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                        value={stockForm.price} onChange={e => setStockForm({...stockForm, price: e.target.value})} />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Depo Lokasyonu</label>
+                      <input placeholder="Örn: Depo A-12" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                        value={stockForm.location} onChange={e => setStockForm({...stockForm, location: e.target.value})} />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Tedarikçi</label>
+                      <input placeholder="Opsiyonel" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                        value={stockForm.supplier} onChange={e => setStockForm({...stockForm, supplier: e.target.value})} />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                // DEMİRBAŞ FORMU
+                <>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Demirbaş Adı</label>
+                    <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500" 
+                      value={assetForm.name} onChange={e => setAssetForm({...assetForm, name: e.target.value})} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Seri No</label>
+                      <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500" 
+                        value={assetForm.serial} onChange={e => setAssetForm({...assetForm, serial: e.target.value})} />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Kategori</label>
+                        <select className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500"
+                         value={assetForm.category} onChange={e => setAssetForm({...assetForm, category: e.target.value})}>
+                          <option value="">Seçiniz</option>
+                          <option value="IT">IT (Bilgisayar/Tablet)</option>
+                          <option value="Araç">Araç</option>
+                          <option value="Mobilya">Mobilya</option>
+                          <option value="Makine">Makine</option>
+                        </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Zimmetli Kişi</label>
+                      <input placeholder="Opsiyonel" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500" 
+                        value={assetForm.assignedTo} onChange={e => setAssetForm({...assetForm, assignedTo: e.target.value})} />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Durum</label>
+                        <select className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500"
+                         value={assetForm.status} onChange={e => setAssetForm({...assetForm, status: e.target.value})}>
+                          <option value="Boşta">Boşta</option>
+                          <option value="Kullanımda">Kullanımda</option>
+                          <option value="Bakımda">Bakımda</option>
+                        </select>
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Demirbaş Değeri (₺)</label>
+                      <input type="number" placeholder="Satın alma değeri" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500" 
+                        value={assetForm.value} onChange={e => setAssetForm({...assetForm, value: e.target.value})} />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <button type="submit" className={`w-full py-3 rounded-xl text-white font-bold shadow-lg mt-4 ${activeTab === 'stocks' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}>
+                Kaydet
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- STOK DÜZENLEME MODALI --- */}
+      {isEditModalOpen && selectedItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setIsEditModalOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
+            <div className="px-6 py-4 border-b flex justify-between items-center bg-gradient-to-r from-blue-50 to-blue-100">
+              <div>
+                <h3 className="font-bold text-lg text-blue-800">Stok Kartı Düzenle</h3>
+                <p className="text-xs text-gray-600 mt-0.5">{selectedItem.name} - {selectedItem.barcode}</p>
+              </div>
+              <button onClick={() => setIsEditModalOpen(false)} className="p-2 hover:bg-white/50 rounded-lg transition"><X size={20} className="text-gray-600" /></button>
+            </div>
+            
+            <form onSubmit={handleUpdateStock} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Ürün Adı</label>
+                <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                  value={stockForm.name} onChange={e => setStockForm({...stockForm, name: e.target.value})} />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Barkod</label>
+                  <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                    value={stockForm.barcode} onChange={e => setStockForm({...stockForm, barcode: e.target.value})} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Kategori</label>
+                  <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                    value={stockForm.category} onChange={e => setStockForm({...stockForm, category: e.target.value})} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Mevcut Stok</label>
+                  <input required type="number" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                    value={stockForm.quantity} onChange={e => setStockForm({...stockForm, quantity: e.target.value})} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Min. Stok (Uyarı)</label>
+                  <input required type="number" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                    value={stockForm.minStock} onChange={e => setStockForm({...stockForm, minStock: e.target.value})} />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Birim Fiyat (₺)</label>
+                  <input required type="number" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                    value={stockForm.price} onChange={e => setStockForm({...stockForm, price: e.target.value})} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Depo Lokasyonu</label>
+                  <input placeholder="Örn: Depo A-12" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                    value={stockForm.location} onChange={e => setStockForm({...stockForm, location: e.target.value})} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Tedarikçi</label>
+                  <input placeholder="Opsiyonel" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                    value={stockForm.supplier} onChange={e => setStockForm({...stockForm, supplier: e.target.value})} />
+                </div>
+              </div>
+              <button type="submit" className="w-full py-3 rounded-xl text-white font-bold shadow-lg mt-4 bg-blue-600 hover:bg-blue-700">
+                Değişiklikleri Kaydet
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- STOK SİLME ONAY MODALI --- */}
+      {isDeleteModalOpen && selectedItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setIsDeleteModalOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
+            <div className="px-6 py-4 border-b flex justify-between items-center bg-gradient-to-r from-red-50 to-red-100">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-full bg-red-500 flex items-center justify-center text-white">
+                  <AlertTriangle size={20} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-lg text-red-800">Stok Silme Onayı</h3>
+                  <p className="text-xs text-gray-600 mt-0.5">Bu işlem geri alınamaz!</p>
+                </div>
+              </div>
+              <button onClick={() => setIsDeleteModalOpen(false)} className="p-2 hover:bg-white/50 rounded-lg transition"><X size={20} className="text-gray-600" /></button>
+            </div>
+            
+            <div className="p-6">
+              <div className="bg-gray-50 p-4 rounded-xl mb-6 border border-gray-200">
+                <p className="text-sm text-gray-600 mb-2">Silmek istediğiniz ürün:</p>
+                <div className="flex items-center gap-3">
+                  <div className="bg-blue-100 p-2 rounded-lg text-blue-600"><Box size={20} /></div>
+                  <div>
+                    <p className="font-bold text-gray-900">{selectedItem.name}</p>
+                    <p className="text-xs text-gray-500">Barkod: {selectedItem.barcode} • Stok: {selectedItem.quantity} adet</p>
+                  </div>
+                </div>
+              </div>
+              <p className="text-sm text-gray-600 mb-6">Bu ürünü ve tüm stok hareketlerini sistemden kalıcı olarak silmek istediğinizden emin misiniz?</p>
+              <div className="flex gap-3">
+                <button onClick={() => setIsDeleteModalOpen(false)} className="flex-1 py-2.5 border border-gray-300 rounded-lg font-bold text-gray-700 hover:bg-gray-50 transition">
+                  İptal
+                </button>
+                <button onClick={confirmDeleteStock} className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold transition">
+                  Sil
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- DEMİRBAŞ ZİMMET/DÜZENLEME MODALI --- */}
+      {isAssetAssignModalOpen && selectedAsset && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setIsAssetAssignModalOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
+            <div className="px-6 py-4 border-b flex justify-between items-center bg-gradient-to-r from-indigo-50 to-indigo-100">
+              <div>
+                <h3 className="font-bold text-lg text-indigo-800">Demirbaş Zimmet & Düzenleme</h3>
+                <p className="text-xs text-gray-600 mt-0.5">{selectedAsset.name} - {selectedAsset.serial}</p>
+              </div>
+              <button onClick={() => setIsAssetAssignModalOpen(false)} className="p-2 hover:bg-white/50 rounded-lg transition"><X size={20} className="text-gray-600" /></button>
+            </div>
+            
+            <form onSubmit={handleUpdateAsset} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Demirbaş Adı</label>
+                <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500" 
+                  value={assetForm.name} onChange={e => setAssetForm({...assetForm, name: e.target.value})} />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Seri No</label>
+                  <input required className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500" 
+                    value={assetForm.serial} onChange={e => setAssetForm({...assetForm, serial: e.target.value})} />
+                </div>
+                <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Kategori</label>
+                    <select className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500"
+                     value={assetForm.category} onChange={e => setAssetForm({...assetForm, category: e.target.value})}>
+                      <option value="">Seçiniz</option>
+                      <option value="IT">IT (Bilgisayar/Tablet)</option>
+                      <option value="Araç">Araç</option>
+                      <option value="Mobilya">Mobilya</option>
+                      <option value="Makine">Makine</option>
+                    </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Zimmetli Kişi</label>
+                  <input placeholder="Personel adı" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500" 
+                    value={assetForm.assignedTo} onChange={e => setAssetForm({...assetForm, assignedTo: e.target.value})} />
+                </div>
+                <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Durum</label>
+                    <select className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500"
+                     value={assetForm.status} onChange={e => setAssetForm({...assetForm, status: e.target.value})}>
+                      <option value="Boşta">Boşta</option>
+                      <option value="Kullanımda">Kullanımda</option>
+                      <option value="Bakımda">Bakımda</option>
+                    </select>
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Demirbaş Değeri (₺)</label>
+                  <input type="number" placeholder="Satın alma değeri" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500" 
+                    value={assetForm.value} onChange={e => setAssetForm({...assetForm, value: e.target.value})} />
+                </div>
+              </div>
+              <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-200">
+                <p className="text-xs font-bold text-indigo-800 mb-2">📋 Zimmet Notu</p>
+                <p className="text-xs text-gray-600">Bu demirbaşı bir personele zimmetlemek için "Zimmetli Kişi" alanına personel adını yazın ve durumu "Kullanımda" olarak işaretleyin.</p>
+              </div>
+              <button type="submit" className="w-full py-3 rounded-xl text-white font-bold shadow-lg mt-4 bg-indigo-600 hover:bg-indigo-700">
+                Değişiklikleri Kaydet
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </DashboardLayout>
+  );
+}

@@ -1,36 +1,557 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🚀 Heptalink ERP - Kurumsal Kaynak Planlama Sistemi
 
-## Getting Started
+Modern, kullanıcı dostu ve modüler ERP sistemi. Next.js 14+, React, TypeScript ve Tailwind CSS ile geliştirilmiştir.
 
-First, run the development server:
+![Next.js](https://img.shields.io/badge/Next.js-14+-black?style=for-the-badge&logo=next.js)
+![React](https://img.shields.io/badge/React-18+-blue?style=for-the-badge&logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-5+-blue?style=for-the-badge&logo=typescript)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-3+-38B2AC?style=for-the-badge&logo=tailwind-css)
 
+---
+
+## 📋 İçindekiler
+
+- [Özellikler](#-özellikler)
+- [Kurulum](#-kurulum)
+- [Kullanım](#-kullanım)
+- [Modüller](#-modüller)
+- [Proje Yapısı](#-proje-yapısı)
+- [Component Kullanımı](#-component-kullanımı)
+- [Geliştirme](#-geliştirme)
+- [Deployment](#-deployment)
+
+---
+
+## ✨ Özellikler
+
+### 🎯 Ana Özellikler
+- ✅ **Modüler Mimari** - Her modül bağımsız çalışabilir
+- ✅ **Responsive Tasarım** - Mobil, tablet ve masaüstü uyumlu
+- ✅ **TypeScript** - Tip güvenliği ve IntelliSense desteği
+- ✅ **Real-time Updates** - State yönetimi ile canlı veri güncellemeleri
+- ✅ **Modern UI/UX** - Gradient'ler, animasyonlar ve smooth transitions
+- ✅ **Modal Sistemleri** - Backdrop click, ESC tuşu ile kapatma
+- ✅ **Filtreleme & Arama** - Gerçek zamanlı veri filtreleme
+- ✅ **CRUD İşlemleri** - Tüm modüllerde ekle, düzenle, sil fonksiyonları
+
+### 📦 Aktif Modüller
+1. **Personnel (Personel Yönetimi)** - Personel, vardiya, izin takibi
+2. **Inventory (Stok & Demirbaş)** - Stok yönetimi, demirbaş takibi, hareketler
+3. **Accounting (Muhasebe)** - Gelir/gider, kategori analizi, finansal raporlar
+
+---
+
+## 🚀 Kurulum
+
+### Gereksinimler
+- Node.js 18+ 
+- npm, yarn veya pnpm
+
+### 1. Projeyi Klonlayın
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/your-username/heptalink-erp.git
+cd heptalink-erp
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Bağımlılıkları Yükleyin
+```bash
+# npm kullanarak
+npm install
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+# veya yarn
+yarn install
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# veya pnpm
+pnpm install
+```
 
-## Learn More
+### 3. Geliştirme Sunucusunu Başlatın
+```bash
+npm run dev
+# veya
+yarn dev
+# veya
+pnpm dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Tarayıcınızda [http://localhost:3000](http://localhost:3000) adresini açın.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 💻 Kullanım
 
-## Deploy on Vercel
+### İlk Çalıştırma
+1. Geliştirme sunucusu başlatıldıktan sonra ana sayfa açılacaktır
+2. Sol menüden istediğiniz modülü seçin
+3. Her modülde demo veriler mevcuttur
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Temel İşlemler
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+#### Yeni Kayıt Eklemek
+```typescript
+// Örnek: Personnel modülünde yeni personel ekle
+1. "Personel Ekle" butonuna tıklayın
+2. Modal formda bilgileri doldurun
+3. "Kaydet" butonuna basın
+4. Kayıt otomatik olarak listeye eklenecektir
+```
+
+#### Kayıt Düzenlemek
+```typescript
+// Tabloda "Düzenle" (Edit) ikonuna tıklayın
+// Modal açılacak ve mevcut veriler dolu gelecektir
+// Değişiklikleri yapıp kaydedin
+```
+
+#### Kayıt Silmek
+```typescript
+// Tabloda "Sil" (Trash) ikonuna tıklayın
+// Onay mesajı gelecektir
+// "OK" dediğinizde kayıt silinir
+```
+
+---
+
+## 📦 Modüller
+
+### 1. 👥 Personnel (Personel Yönetimi)
+**Dosya:** `src/app/personnel/page.tsx`
+
+#### Özellikler:
+- ✅ Personel listesi (CRUD)
+- ✅ Vardiya planı (haftalık çizelge)
+- ✅ İzin yönetimi (talep, onay, red)
+- ✅ KPI kartları (personel sayısı, vardiya, maaş yükü)
+
+#### Kullanım:
+```typescript
+// State yapısı
+type Employee = {
+  id: number;
+  name: string;
+  dept: string;
+  role: string;
+  phone: string;
+  email: string;
+  salary: string;
+  status: 'Aktif' | 'İzinli' | 'Pasif';
+  type: string;
+  hireDate: string;
+};
+
+// Personel ekleme
+const handleAddEmployee = (formData) => {
+  const newEmp = { id: Date.now(), ...formData, status: 'Aktif' };
+  setEmployees([...employees, newEmp]);
+};
+```
+
+#### Tab'lar:
+1. **Personel Listesi** - Tüm çalışanları görüntüle
+2. **Vardiya Planı** - Haftalık vardiya çizelgesi
+3. **İzinler** - İzin talepleri ve onay sistemi
+
+---
+
+### 2. 📦 Inventory (Stok & Demirbaş Yönetimi)
+**Dosya:** `src/app/inventory/page.tsx`
+
+#### Özellikler:
+- ✅ Ürün stok takibi (barkod, kategori, lokasyon)
+- ✅ Kritik stok uyarıları
+- ✅ Hızlı stok giriş/çıkış (+/- butonları)
+- ✅ Demirbaş yönetimi (zimmet takibi)
+- ✅ Stok hareketleri geçmişi
+
+#### Kullanım:
+```typescript
+// State yapısı
+type StockItem = {
+  id: number;
+  barcode: string;
+  name: string;
+  category: string;
+  quantity: number;
+  minStock: number;
+  price: string;
+  location?: string;
+  supplier?: string;
+};
+
+// Stok güncelleme
+const updateStock = (id: number, change: number) => {
+  setStocks(stocks.map(item => 
+    item.id === id ? { ...item, quantity: item.quantity + change } : item
+  ));
+};
+```
+
+#### Tab'lar:
+1. **Ürün Stokları** - Stok kartları ve yönetim
+2. **Demirbaşlar** - IT, araç, mobilya takibi
+3. **Stok Hareketleri** - Giriş/çıkış geçmişi
+
+---
+
+### 3. 💰 Accounting (Muhasebe/Finans)
+**Dosya:** `src/app/accounting/page.tsx`
+
+#### Özellikler:
+- ✅ Gelir/gider kayıtları
+- ✅ Kategori bazlı analiz (%)
+- ✅ Canlı toplam hesaplamalar
+- ✅ Ödeme yöntemi takibi
+- ✅ Finansal raporlama
+
+#### Kullanım:
+```typescript
+// State yapısı
+type Transaction = {
+  id: number;
+  date: string;
+  type: 'Gelir' | 'Gider';
+  category: string;
+  desc: string;
+  method: string;
+  amount: number;
+};
+
+// İşlem ekleme
+const handleAddTransaction = (formData) => {
+  const newTrans = {
+    id: Date.now(),
+    date: new Date().toISOString().split('T')[0],
+    ...formData
+  };
+  setTransactions([newTrans, ...transactions]);
+};
+```
+
+#### Görünümler:
+1. **Tablo Görünümü** - Tüm işlemleri listele
+2. **Kategori Analizi** - Gelir/gider dağılımı (%)
+
+---
+
+## 📁 Proje Yapısı
+
+```
+heptalink-erp/
+├── src/
+│   ├── app/
+│   │   ├── layout.tsx              # Ana layout
+│   │   ├── page.tsx                # Ana sayfa (Dashboard)
+│   │   ├── globals.css             # Global stiller & animasyonlar
+│   │   ├── personnel/
+│   │   │   └── page.tsx           # Personel modülü (462 satır)
+│   │   ├── inventory/
+│   │   │   └── page.tsx           # Stok modülü (550+ satır)
+│   │   ├── accounting/
+│   │   │   └── page.tsx           # Muhasebe modülü (350+ satır)
+│   │   ├── crm/
+│   │   ├── sales/
+│   │   ├── procurement/
+│   │   ├── projects/
+│   │   ├── quality/
+│   │   ├── maintenance/
+│   │   └── documents/
+│   ├── components/
+│   │   ├── DashboardLayout.tsx    # Layout component
+│   │   └── EmptyModule.tsx        # Boş modül placeholder
+│   └── public/
+├── package.json
+├── tsconfig.json
+├── tailwind.config.ts
+├── next.config.ts
+└── README.md
+```
+
+---
+
+## 🧩 Component Kullanımı
+
+### DashboardLayout Component
+Tüm sayfalarda kullanılan ana layout component.
+
+```typescript
+import DashboardLayout from '@/components/DashboardLayout';
+
+export default function MyPage() {
+  return (
+    <DashboardLayout title="Sayfa Başlığı">
+      {/* İçerik buraya */}
+    </DashboardLayout>
+  );
+}
+```
+
+**Props:**
+- `title: string` - Sayfa başlığı (zorunlu)
+
+---
+
+### Modal Yapısı
+Tüm modüllerde standart modal yapısı:
+
+```typescript
+{isModalOpen && (
+  <div 
+    className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" 
+    onClick={() => setIsModalOpen(false)} // Backdrop click
+  >
+    <div 
+      className="bg-white rounded-2xl w-full max-w-lg shadow-2xl animate-in zoom-in duration-200" 
+      onClick={(e) => e.stopPropagation()} // İç tıklamayı engelle
+    >
+      {/* Modal içeriği */}
+    </div>
+  </div>
+)}
+```
+
+**Özellikler:**
+- ✅ Backdrop click ile kapatma
+- ✅ Animasyonlu açılış (zoom-in, fade-in)
+- ✅ Responsive (mobil uyumlu)
+- ✅ Scroll desteği (`max-h-[70vh] overflow-y-auto`)
+
+---
+
+### KPI Kartları
+Dashboard kartları için standart yapı:
+
+```typescript
+<div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+  <div className="flex items-center justify-between mb-3">
+    <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+      <Icon size={24} />
+    </div>
+  </div>
+  <p className="text-gray-500 text-xs font-bold uppercase">Başlık</p>
+  <h3 className="text-3xl font-bold text-gray-900">{value}</h3>
+</div>
+```
+
+---
+
+### Tablo Yapısı
+Standart tablo komponenti:
+
+```typescript
+<div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+  <table className="min-w-full divide-y divide-gray-200">
+    <thead className="bg-gray-50">
+      <tr>
+        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase">
+          Kolon Başlığı
+        </th>
+      </tr>
+    </thead>
+    <tbody className="divide-y divide-gray-200">
+      {data.map((item) => (
+        <tr key={item.id} className="hover:bg-gray-50 transition">
+          <td className="px-6 py-4">{item.value}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+```
+
+---
+
+## 🛠️ Geliştirme
+
+### Yeni Modül Eklemek
+
+1. **Yeni Klasör Oluştur:**
+```bash
+mkdir src/app/yeni-modul
+```
+
+2. **page.tsx Dosyası Oluştur:**
+```typescript
+"use client";
+import React, { useState } from 'react';
+import DashboardLayout from '@/components/DashboardLayout';
+
+export default function YeniModulPage() {
+  return (
+    <DashboardLayout title="Yeni Modül">
+      {/* İçerik */}
+    </DashboardLayout>
+  );
+}
+```
+
+3. **Menüye Ekle:**
+`src/components/DashboardLayout.tsx` dosyasında menü array'ine ekleyin.
+
+---
+
+### State Yönetimi
+
+```typescript
+// useState ile local state
+const [data, setData] = useState<DataType[]>([]);
+
+// Ekleme
+const handleAdd = (item: DataType) => {
+  setData([...data, item]);
+};
+
+// Güncelleme
+const handleUpdate = (id: number, updates: Partial<DataType>) => {
+  setData(data.map(item => 
+    item.id === id ? { ...item, ...updates } : item
+  ));
+};
+
+// Silme
+const handleDelete = (id: number) => {
+  setData(data.filter(item => item.id !== id));
+};
+```
+
+---
+
+### Styling Guidelines
+
+#### Tailwind Sınıfları
+```typescript
+// Buttons
+"bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-bold transition"
+
+// Cards
+"bg-white p-6 rounded-2xl shadow-sm border border-gray-200"
+
+// Inputs
+"w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+
+// Badges
+"px-3 py-1 rounded-full text-xs font-bold bg-green-100 text-green-700"
+```
+
+#### Animasyonlar (globals.css)
+```css
+.animate-in { animation-fill-mode: both; }
+.fade-in { animation: fadeIn 0.3s ease-out; }
+.slide-in-from-bottom-4 { animation: slideInFromBottom 0.3s ease-out; }
+.zoom-in { animation: zoomIn 0.2s ease-out; }
+```
+
+---
+
+## 📝 Kodlama Standartları
+
+### TypeScript
+```typescript
+// Tip tanımlamaları her zaman interface veya type ile
+type Employee = {
+  id: number;
+  name: string;
+  // ...
+};
+
+// Props için interface kullan
+interface ComponentProps {
+  title: string;
+  onClose: () => void;
+}
+
+// Function components
+export default function MyComponent({ title, onClose }: ComponentProps) {
+  // ...
+}
+```
+
+### Naming Conventions
+- **Components:** PascalCase (`DashboardLayout.tsx`)
+- **Functions:** camelCase (`handleAddEmployee`)
+- **Constants:** UPPER_SNAKE_CASE (`API_URL`)
+- **Types/Interfaces:** PascalCase (`Employee`, `StockItem`)
+
+---
+
+## 🚢 Deployment
+
+### Vercel (Önerilen)
+```bash
+# Vercel CLI ile
+npm i -g vercel
+vercel
+
+# veya GitHub'a push edin, Vercel otomatik deploy eder
+```
+
+### Build & Export
+```bash
+# Production build
+npm run build
+
+# Build dosyaları `.next` klasöründe
+npm run start
+```
+
+### Environment Variables
+`.env.local` dosyası oluşturun:
+```env
+NEXT_PUBLIC_API_URL=https://api.example.com
+NEXT_PUBLIC_APP_NAME=Heptalink ERP
+```
+
+---
+
+## 🔧 Troubleshooting
+
+### Port Çakışması
+```bash
+# Farklı port kullan
+PORT=3001 npm run dev
+```
+
+### Cache Temizleme
+```bash
+rm -rf .next
+npm run dev
+```
+
+### TypeScript Hataları
+```bash
+# Type check
+npm run type-check
+
+# Strict mode kapalıysa tsconfig.json'da açın
+```
+
+---
+
+## 📚 Kaynaklar
+
+- [Next.js Dokümantasyonu](https://nextjs.org/docs)
+- [React Dokümantasyonu](https://react.dev)
+- [Tailwind CSS](https://tailwindcss.com/docs)
+- [TypeScript Handbook](https://www.typescriptlang.org/docs)
+- [Lucide Icons](https://lucide.dev)
+
+---
+
+## 👥 Katkıda Bulunma
+
+1. Fork edin
+2. Feature branch oluşturun (`git checkout -b feature/amazing-feature`)
+3. Commit edin (`git commit -m 'feat: Add amazing feature'`)
+4. Push edin (`git push origin feature/amazing-feature`)
+5. Pull Request açın
+
+---
+
+## 💬 İletişim
+
+**Proje Sahibi:** Heptapus Group Inc. 
+**Email:** contact@heptapusgroup.com  
+**Website:** [https://heptapusgroup.com](https://heptapusgroup.com)
+
+---
+
+**Not:** Bu proje aktif geliştirme aşamasındadır. Backend entegrasyonu ve ek modüller yakında eklenecektir.

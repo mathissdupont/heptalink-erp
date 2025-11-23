@@ -1,10 +1,7 @@
-import DashboardLayout from '@/components/DashboardLayout';
-import EmptyModule from '@/components/EmptyModule';
+"use client";
+import React from 'react';
+import QualityPage from '@/components/QualityPage'; // Hazırladığımız detaylı bileşeni çağırıyoruz
 
-export default function QualityPage() {
-  return (
-    <DashboardLayout title="Kalite Kontrol">
-      <EmptyModule moduleName="Kalite Yönetimi" assignee="QA Ekibi" />
-    </DashboardLayout>
-  );
+export default function Page() {
+  return <QualityPage />;
 }

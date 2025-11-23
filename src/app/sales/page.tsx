@@ -1,10 +1,9 @@
-import DashboardLayout from '@/components/DashboardLayout';
-import EmptyModule from '@/components/EmptyModule';
+// app/sales/page.tsx
 
-export default function SalesPage() {
-  return (
-    <DashboardLayout title="Satış & POS Yönetimi">
-      <EmptyModule moduleName="Satış & POS" assignee="Frontend Ekibi 2" />
-    </DashboardLayout>
-  );
+"use client";
+import React from 'react';
+import SalesPage from '@/components/SalesPage';
+
+export default function Page() {
+  return <SalesPage />;
 }

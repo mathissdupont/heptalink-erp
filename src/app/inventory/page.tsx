@@ -54,6 +54,7 @@ export default function InventoryPage() {
   // --- STOK VERİLERİ VE YÖNETİMİ ---
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
 >>>>>>> bc05bdb (modül backend'e bağlandı)
 const [stocks, setStocks] = useState<StockItem[]>([]);
@@ -78,6 +79,8 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
   ]);
   const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
 =======
+=======
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
   const [stocks, setStocks] = useState<StockItem[]>([]);
 
   React.useEffect(() => {
@@ -95,6 +98,7 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
 }, []);
 
 
+<<<<<<< HEAD
 >>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
 =======
 
@@ -107,6 +111,8 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
   ]);
   const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
 >>>>>>> bc05bdb (modül backend'e bağlandı)
+=======
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
 
   // --- STOK HAREKETLERİ ---
   const [movements, setMovements] = useState<StockMovement[]>([

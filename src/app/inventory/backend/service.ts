@@ -1,6 +1,7 @@
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 // src/app/inventory/backend/service.ts
 import db from "./database"; // better-sqlite3 bağlantısı
 
@@ -367,4 +368,14 @@ export function deleteProduct(id: number): void {
     throw new Error("NOT_FOUND");
   }
 >>>>>>> bc05bdb (modül backend'e bağlandı)
+=======
+import { getAllProducts, getStockPerWarehouse } from "./repository";
+
+export function listProducts() {
+  return getAllProducts();
+}
+
+export function stockReport() {
+  return getStockPerWarehouse();
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
 }

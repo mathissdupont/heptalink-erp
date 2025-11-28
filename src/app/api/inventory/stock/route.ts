@@ -1,5 +1,6 @@
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
@@ -95,4 +96,12 @@ export async function POST(req: Request) {
     );
   }
 >>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
+=======
+import { NextResponse } from "next/server";
+import { stockReport } from "@/app/inventory/backend/service";
+
+export async function GET() {
+  const data = stockReport();
+  return NextResponse.json(data);
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
 }

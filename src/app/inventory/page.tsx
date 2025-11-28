@@ -51,13 +51,23 @@ export default function InventoryPage() {
   const [selectedCategory, setSelectedCategory] = useState('Tümü');
 
   // --- STOK VERİLERİ VE YÖNETİMİ ---
-  const [stocks, setStocks] = useState<StockItem[]>([
-    { id: 101, barcode: '869000152', name: 'Dell Latitude 3520', category: 'IT Ekipman', quantity: 5, minStock: 10, price: '25000', location: 'Depo A-12', supplier: 'Dell Türkiye' },
-    { id: 102, barcode: '869000233', name: 'Vida M5x20', category: 'Hırdavat', quantity: 1200, minStock: 500, price: '0.50', location: 'Raf B-05', supplier: 'Makina Ltd.' },
-    { id: 103, barcode: '869000555', name: 'A4 Kağıt (Koli)', category: 'Kırtasiye', quantity: 3, minStock: 5, price: '120', location: 'Depo C-01', supplier: 'Kağıt A.Ş.' },
-    { id: 104, barcode: '869000666', name: 'iPhone 15 Pro', category: 'IT Ekipman', quantity: 2, minStock: 3, price: '45000', location: 'Depo A-08', supplier: 'Apple Türkiye' },
-    { id: 105, barcode: '869000777', name: 'Toner HP LaserJet', category: 'Kırtasiye', quantity: 18, minStock: 10, price: '850', location: 'Raf C-12', supplier: 'HP Store' },
-  ]);
+  const [stocks, setStocks] = useState<StockItem[]>([]);
+
+  React.useEffect(() => {
+  const fetchStocks = async () => {
+    try {
+      const res = await fetch("/api/inventory/products");
+      const data = await res.json();
+      setStocks(data);
+    } catch (err) {
+      console.error("Stok verisi çekilemedi:", err);
+    }
+  };
+
+  fetchStocks();
+}, []);
+
+
 
   // --- STOK HAREKETLERİ ---
   const [movements, setMovements] = useState<StockMovement[]>([

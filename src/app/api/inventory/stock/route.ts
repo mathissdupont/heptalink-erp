@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
@@ -41,4 +42,12 @@ export async function POST(req: Request) {
       { status: 500 }
     );
   }
+=======
+import { NextResponse } from "next/server";
+import { stockReport } from "@/app/inventory/backend/service";
+
+export async function GET() {
+  const data = stockReport();
+  return NextResponse.json(data);
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
 }

@@ -52,6 +52,7 @@ export default function InventoryPage() {
   const [selectedCategory, setSelectedCategory] = useState('Tümü');
 
   // --- STOK VERİLERİ VE YÖNETİMİ ---
+<<<<<<< HEAD
 const [stocks, setStocks] = useState<StockItem[]>([]);
   const [stockForm, setStockForm] = useState({
     name: "",
@@ -72,6 +73,25 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
     { id: 4, name: 'Toyota Hilux (Lojistik)', serial: '34ABC123', category: 'Araç', assignedTo: 'Ali Veli', status: 'Kullanımda', purchaseDate: '2022-08-01', value: '1250000' },
   ]);
   const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
+=======
+  const [stocks, setStocks] = useState<StockItem[]>([]);
+
+  React.useEffect(() => {
+  const fetchStocks = async () => {
+    try {
+      const res = await fetch("/api/inventory/products");
+      const data = await res.json();
+      setStocks(data);
+    } catch (err) {
+      console.error("Stok verisi çekilemedi:", err);
+    }
+  };
+
+  fetchStocks();
+}, []);
+
+
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
 
   // --- STOK HAREKETLERİ ---
   const [movements, setMovements] = useState<StockMovement[]>([

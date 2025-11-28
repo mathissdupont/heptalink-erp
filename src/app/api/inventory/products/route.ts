@@ -1,17 +1,22 @@
 export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
+<<<<<<< HEAD
 import {
   listProducts,
   createProduct,
   type NewProductInput,
 } from "@/app/inventory/backend/service";
+=======
+import { listProducts } from "@/app/inventory/backend/service";
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
 
 export async function GET() {
   try {
     const data = listProducts();
     return NextResponse.json(data);
   } catch (err: any) {
+<<<<<<< HEAD
     console.error("Inventory Products Error (GET):", err);
     return NextResponse.json(
       { error: err?.message ?? "Unknown error" },
@@ -64,5 +69,9 @@ export async function POST(req: Request) {
       { error: err?.message ?? "Unknown error" },
       { status: 500 }
     );
+=======
+    console.error("Inventory Products Error:", err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
   }
 }

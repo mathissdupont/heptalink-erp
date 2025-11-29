@@ -4,6 +4,9 @@ import { NextResponse } from "next/server";
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
 =======
 >>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
 import {
@@ -11,6 +14,7 @@ import {
   createProduct,
   type NewProductInput,
 } from "@/app/inventory/backend/service";
+<<<<<<< HEAD
 <<<<<<< HEAD
 =======
 import { listProducts } from "@/app/inventory/backend/service";
@@ -20,6 +24,8 @@ import { listProducts } from "@/app/inventory/backend/service";
 =======
 import { listProducts } from "@/app/inventory/backend/service";
 >>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
 
 export async function GET() {
   try {
@@ -29,6 +35,9 @@ export async function GET() {
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
 =======
 >>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
     console.error("Inventory Products Error (GET):", err);
@@ -84,6 +93,7 @@ export async function POST(req: Request) {
       { status: 500 }
     );
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
     console.error("Inventory Products Error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -94,5 +104,7 @@ export async function POST(req: Request) {
     console.error("Inventory Products Error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
 >>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
   }
 }

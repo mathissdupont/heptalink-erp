@@ -55,6 +55,9 @@ export default function InventoryPage() {
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> bc05bdb (modül backend'e bağlandı)
 =======
 >>>>>>> bc05bdb (modül backend'e bağlandı)
 const [stocks, setStocks] = useState<StockItem[]>([]);
@@ -68,6 +71,7 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
     location: "",
     supplier: "",
   });
+<<<<<<< HEAD
 <<<<<<< HEAD
 
   // --- DEMİRBAŞ (ASSET) VERİLERİ ---
@@ -102,6 +106,9 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
 >>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
 =======
 
+=======
+
+>>>>>>> bc05bdb (modül backend'e bağlandı)
   // --- DEMİRBAŞ (ASSET) VERİLERİ ---
   const [assets, setAssets] = useState<Asset[]>([
     { id: 1, name: 'Forklift #1', serial: 'SN-2023-001', category: 'Araç', assignedTo: 'Mehmet Kaya', status: 'Kullanımda', purchaseDate: '2023-01-15', value: '285000' },
@@ -110,9 +117,12 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
     { id: 4, name: 'Toyota Hilux (Lojistik)', serial: '34ABC123', category: 'Araç', assignedTo: 'Ali Veli', status: 'Kullanımda', purchaseDate: '2022-08-01', value: '1250000' },
   ]);
   const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
+<<<<<<< HEAD
 >>>>>>> bc05bdb (modül backend'e bağlandı)
 =======
 >>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
+=======
+>>>>>>> bc05bdb (modül backend'e bağlandı)
 
   // --- STOK HAREKETLERİ ---
   const [movements, setMovements] = useState<StockMovement[]>([

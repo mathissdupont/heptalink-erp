@@ -1,7 +1,7 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Plus, Search, MoreHorizontal, X, User, Calendar, Clock, Briefcase, Phone, Mail, Filter, Edit, Trash2, CheckCircle } from 'lucide-react';
+import { Plus, Search, X, User, Calendar, Clock, Briefcase, Phone, Mail, Filter, Edit, Trash2, CheckCircle } from 'lucide-react';
 
 type Employee = {
   id: number;
@@ -16,6 +16,48 @@ type Employee = {
   hireDate: string;
 };
 
+// API response types
+interface ApiEmployee {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  department: string;
+  position: string;
+  salary: number;
+  startDate: string;
+  status: string;
+  workType?: string;
+  isShiftWorker?: number;
+}
+
+interface ApiLeave {
+  id: number;
+  employeeId: number;
+  startDate: string;
+  endDate: string;
+  type: string;
+  status: string;
+  reason?: string;
+  employee?: {
+    firstName: string;
+    lastName: string;
+    department?: string;
+    position?: string;
+  };
+}
+
+interface ApiShift {
+  id: number;
+  employeeId: number;
+  date: string;
+  startTime: string;
+  endTime: string;
+  type: string;
+  notes?: string;
+}
+
 type Leave = {
   id: number;
   employeeName: string;
@@ -23,7 +65,7 @@ type Leave = {
   startDate: string;
   endDate: string;
   days: number;
-  status: 'Beklemede' | 'Onaylandı' | 'Reddedildi';
+  status: 'Beklemede' | 'Onaylandı' | 'Reddedildi' | 'İptal';
   reason: string;
 };
 
@@ -54,6 +96,7 @@ export default function PersonnelPage() {
   const [autoPlanResult, setAutoPlanResult] = useState<{ created: number; skipped: number } | null>(null);
   const [newPreset, setNewPreset] = useState<{ name: string; startTime: string; endTime: string; color?: string; isActive: boolean }>({ name: '', startTime: '08:00', endTime: '16:00', color: '#3B82F6', isActive: true });
   const [manualShift, setManualShift] = useState<{ employeeId: number | '' ; date: string; startTime: string; endTime: string; notes?: string }>({ employeeId: '', date: '', startTime: '08:00', endTime: '16:00', notes: '' });
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
   // --- API DATA ---
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -63,8 +106,8 @@ export default function PersonnelPage() {
     try {
       const res = await fetch('/api/personnel/employees');
       const response = await res.json();
-      const data = response.data || [];
-      setEmployees(data.map((emp: any) => ({
+      const data: ApiEmployee[] = response.data || [];
+      setEmployees(data.map((emp) => ({
         id: emp.id,
         name: `${emp.firstName} ${emp.lastName}`,
         dept: emp.department,
@@ -72,8 +115,8 @@ export default function PersonnelPage() {
         phone: emp.phone || 'N/A',
         email: emp.email,
         salary: emp.salary.toString(),
-        status: emp.status === 'ACTIVE' ? 'Aktif' : emp.status === 'ON_LEAVE' ? 'İzinli' : 'Pasif',
-        type: 'Tam Zamanlı',
+        status: emp.status === 'ACTIVE' ? 'Aktif' as const : emp.status === 'ON_LEAVE' ? 'İzinli' as const : 'Pasif' as const,
+        type: emp.workType || (emp.isShiftWorker ? 'Vardiyalı' : 'Tam Zamanlı'),
         hireDate: emp.startDate.split('T')[0]
       })));
     } catch (error) {
@@ -112,7 +155,7 @@ export default function PersonnelPage() {
       const qs = shiftStartDate && shiftEndDate ? `?startDate=${encodeURIComponent(shiftStartDate)}&endDate=${encodeURIComponent(shiftEndDate)}` : '';
       const res = await fetch(`/api/personnel/shifts${qs}`);
       const response = await res.json();
-      const items: any[] = response.data || [];
+      const items: ApiShift[] = response.data || [];
 
       // Deterministic weekday mapping to avoid locale SSR/client mismatch
       const weekdayNames = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
@@ -137,7 +180,7 @@ export default function PersonnelPage() {
         if (startTime === '16:00' && endTime === '00:00') return 'evening';
         if (startTime === '00:00' && endTime === '08:00') return 'night';
         // Fallback by numeric comparison
-        const [sh, sm] = startTime.split(':').map(Number);
+        const [sh] = startTime.split(':').map(Number);
         if (sh >= 6 && sh < 14) return 'morning';
         if (sh >= 14 && sh < 22) return 'evening';
         return 'night';
@@ -169,15 +212,15 @@ export default function PersonnelPage() {
     try {
       const res = await fetch('/api/personnel/leaves');
       const response = await res.json();
-      const data = response.data || [];
-      setLeaves(data.map((leave: any) => ({
+      const data: ApiLeave[] = response.data || [];
+      setLeaves(data.map((leave) => ({
         id: leave.id,
         employeeName: `${leave.employee?.firstName || ''} ${leave.employee?.lastName || ''}`.trim() || 'Unknown',
-        type: leave.type === 'ANNUAL' ? 'Yıllık' : leave.type === 'SICK' ? 'Hastalık' : 'Mazeret',
+        type: leave.type === 'ANNUAL' ? 'Yıllık' as const : leave.type === 'SICK' ? 'Hastalık' as const : 'Mazeret' as const,
         startDate: leave.startDate.split('T')[0],
         endDate: leave.endDate.split('T')[0],
         days: Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1,
-        status: leave.status === 'APPROVED' ? 'Onaylandı' : leave.status === 'REJECTED' ? 'Reddedildi' : leave.status === 'CANCELLED' ? 'İptal' : 'Beklemede',
+        status: leave.status === 'APPROVED' ? 'Onaylandı' as const : leave.status === 'REJECTED' ? 'Reddedildi' as const : leave.status === 'CANCELLED' ? 'İptal' as const : 'Beklemede' as const,
         reason: leave.reason || 'Sebep belirtilmedi'
       })));
     } catch (error) {
@@ -313,9 +356,7 @@ export default function PersonnelPage() {
       if (res.ok) {
         await fetchEmployees();
         await fetchStats();
-        setIsModalOpen(false);
-        setSelectedEmployee(null);
-        setFormData({ name: '', dept: '', role: '', phone: '', email: '', salary: '', type: 'Tam Zamanlı', hireDate: '' });
+        handleCloseModal();
       } else {
         const error = await res.json();
         alert(error.message || 'Personel eklenirken hata oluştu!');
@@ -488,6 +529,37 @@ export default function PersonnelPage() {
     return employees.filter(emp => emp.type === 'Vardiyalı');
   };
 
+  // Handle modal close with form reset
+  const handleCloseModal = useCallback(() => {
+    setIsModalOpen(false);
+    setSelectedEmployee(null);
+    setFormData({ name: '', dept: '', role: '', phone: '', email: '', salary: '', type: 'Tam Zamanlı', hireDate: '' });
+  }, []);
+
+  // Filtered employees based on search query (memoized)
+  const filteredEmployees = useMemo(() => {
+    if (!searchQuery.trim()) return employees;
+    const query = searchQuery.toLowerCase();
+    return employees.filter(emp => (
+      emp.name.toLowerCase().includes(query) ||
+      emp.dept.toLowerCase().includes(query) ||
+      emp.role.toLowerCase().includes(query) ||
+      emp.email.toLowerCase().includes(query) ||
+      emp.phone.toLowerCase().includes(query)
+    ));
+  }, [employees, searchQuery]);
+
+  // Filtered leaves based on search query (memoized)
+  const filteredLeaves = useMemo(() => {
+    if (!searchQuery.trim()) return leaves;
+    const query = searchQuery.toLowerCase();
+    return leaves.filter(leave => (
+      leave.employeeName.toLowerCase().includes(query) ||
+      leave.type.toLowerCase().includes(query) ||
+      leave.reason.toLowerCase().includes(query)
+    ));
+  }, [leaves, searchQuery]);
+
   return (
     <DashboardLayout title="Personel Yönetimi">
       {/* KPI Cards */}
@@ -537,7 +609,13 @@ export default function PersonnelPage() {
         <div className="flex gap-3">
             <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                <input type="text" placeholder="Ara..." className="pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl w-64 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <input 
+                  type="text" 
+                  placeholder="Ara..." 
+                  className="pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl w-64 focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
             </div>
             <button className="p-2.5 border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50"><Filter size={20} /></button>
             <button onClick={() => setIsModalOpen(true)} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-blue-700 shadow-lg shadow-blue-200 transition flex items-center gap-2">
@@ -563,7 +641,7 @@ export default function PersonnelPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {employees.map((emp) => (
+              {filteredEmployees.map((emp) => (
                 <tr key={emp.id} className="hover:bg-gray-50 transition">
                   <td className="px-6 py-4">
                     <div className="flex items-center">
@@ -588,7 +666,7 @@ export default function PersonnelPage() {
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-600 font-mono">{emp.hireDate}</td>
                   <td className="px-6 py-4">
-                    <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full ${emp.status === 'Aktif' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                    <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full ${emp.status === 'Aktif' ? 'bg-green-100 text-green-700' : emp.status === 'İzinli' ? 'bg-orange-100 text-orange-700' : 'bg-yellow-100 text-yellow-700'}`}>
                       {emp.status}
                     </span>
                   </td>
@@ -612,6 +690,15 @@ export default function PersonnelPage() {
                   </td>
                 </tr>
               ))}
+              {filteredEmployees.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
+                    <User size={48} className="mx-auto mb-3 text-gray-300" />
+                    <p className="font-bold">{searchQuery ? 'Arama sonucu bulunamadı' : 'Henüz personel bulunmuyor'}</p>
+                    <p className="text-sm mt-1">{searchQuery ? 'Farklı bir arama terimi deneyin' : 'Yeni personel eklemek için yukarıdaki butonu kullanın'}</p>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         )}
@@ -759,7 +846,7 @@ export default function PersonnelPage() {
                             const res = await fetch('/api/personnel/shifts/auto', {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ presetId: selectedPresetId, startDate: autoPlanStart, endDate: autoPlanEnd })
+                              body: JSON.stringify({ presetId: selectedPresetId, startDate: autoPlanStart, endDate: autoPlanEnd, onlyShiftWorkers: true })
                             });
                             const json = await res.json();
                             if (!res.ok) {
@@ -877,7 +964,7 @@ export default function PersonnelPage() {
                     </button>
                 </div>
                 <div className="grid gap-4">
-                    {leaves.map((leave) => (
+                    {filteredLeaves.map((leave) => (
                         <div key={leave.id} className="bg-white border border-gray-200 rounded-xl p-5 hover:shadow-md transition">
                             <div className="flex justify-between items-start">
                                 <div className="flex-1">
@@ -914,6 +1001,7 @@ export default function PersonnelPage() {
                                             <span className={`font-bold ml-2 ${
                                                 leave.status === 'Onaylandı' ? 'text-green-600' :
                                                 leave.status === 'Reddedildi' ? 'text-red-600' :
+                                                leave.status === 'İptal' ? 'text-gray-600' :
                                                 'text-orange-600'
                                             }`}>
                                                 {leave.status}
@@ -956,11 +1044,11 @@ export default function PersonnelPage() {
                             </div>
                         </div>
                     ))}
-                    {leaves.length === 0 && (
+                    {filteredLeaves.length === 0 && (
                         <div className="text-center py-12 text-gray-500">
                             <Calendar size={48} className="mx-auto mb-3 text-gray-300" />
-                            <p className="font-bold">Henüz izin talebi bulunmuyor</p>
-                            <p className="text-sm">Yeni izin talebi oluşturmak için yukarıdaki butonu kullanın</p>
+                            <p className="font-bold">{searchQuery ? 'Arama sonucu bulunamadı' : 'Henüz izin talebi bulunmuyor'}</p>
+                            <p className="text-sm">{searchQuery ? 'Farklı bir arama terimi deneyin' : 'Yeni izin talebi oluşturmak için yukarıdaki butonu kullanın'}</p>
                         </div>
                     )}
                 </div>
@@ -968,16 +1056,16 @@ export default function PersonnelPage() {
         )}
       </div>
 
-      {/* ADD EMPLOYEE MODAL */}
+      {/* ADD/EDIT EMPLOYEE MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200" onClick={() => setIsModalOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200" onClick={handleCloseModal}>
           <div className="bg-white rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
             <div className="px-6 py-4 border-b flex justify-between items-center bg-gradient-to-r from-blue-50 to-indigo-50">
                 <div>
-                  <h3 className="font-bold text-lg text-gray-800">Yeni Personel Kartı</h3>
-                  <p className="text-xs text-gray-500 mt-0.5">Tüm bilgileri eksiksiz doldurun</p>
+                  <h3 className="font-bold text-lg text-gray-800">{selectedEmployee ? 'Personel Düzenle' : 'Yeni Personel Kartı'}</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">{selectedEmployee ? 'Personel bilgilerini güncelleyin' : 'Tüm bilgileri eksiksiz doldurun'}</p>
                 </div>
-                <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-gray-100 rounded-lg transition"><X className="text-gray-400 hover:text-red-500 transition"/></button>
+                <button onClick={handleCloseModal} className="p-2 hover:bg-gray-100 rounded-lg transition"><X className="text-gray-400 hover:text-red-500 transition"/></button>
             </div>
             <form onSubmit={handleAddEmployee} className="p-8 grid grid-cols-2 gap-6 max-h-[70vh] overflow-y-auto">
                 <div className="col-span-2 md:col-span-1">
@@ -1036,7 +1124,7 @@ export default function PersonnelPage() {
                         value={formData.hireDate} onChange={e => setFormData({...formData, hireDate: e.target.value})} />
                 </div>
                 <div className="col-span-2 pt-4">
-                    <button type="submit" className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg">Kaydet ve Personeli Oluştur</button>
+                    <button type="submit" className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg">{selectedEmployee ? 'Değişiklikleri Kaydet' : 'Kaydet ve Personeli Oluştur'}</button>
                 </div>
             </form>
           </div>
@@ -1171,7 +1259,7 @@ export default function PersonnelPage() {
                     <div className="text-center py-8 text-gray-500">
                       <User size={36} className="mx-auto mb-2 text-gray-300" />
                       <p className="text-sm font-bold">Vardiyalı personel bulunamadı</p>
-                      <p className="text-xs mt-1">Personel eklerken "Vardiyalı" tipini seçin</p>
+                      <p className="text-xs mt-1">Personel eklerken &quot;Vardiyalı&quot; tipini seçin</p>
                     </div>
                   )}
                 </div>

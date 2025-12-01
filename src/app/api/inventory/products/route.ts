@@ -1,17 +1,45 @@
 export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
+<<<<<<< HEAD
+<<<<<<< HEAD
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
 import {
   listProducts,
   createProduct,
   type NewProductInput,
 } from "@/app/inventory/backend/service";
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
+import { listProducts } from "@/app/inventory/backend/service";
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
+=======
+import { listProducts } from "@/app/inventory/backend/service";
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
 
 export async function GET() {
   try {
     const data = listProducts();
     return NextResponse.json(data);
   } catch (err: any) {
+<<<<<<< HEAD
+<<<<<<< HEAD
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
     console.error("Inventory Products Error (GET):", err);
     return NextResponse.json(
       { error: err?.message ?? "Unknown error" },
@@ -64,5 +92,19 @@ export async function POST(req: Request) {
       { error: err?.message ?? "Unknown error" },
       { status: 500 }
     );
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
+    console.error("Inventory Products Error:", err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
+=======
+    console.error("Inventory Products Error:", err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+>>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
+=======
+>>>>>>> 5fa3131 (Envanter modülü SQLite ile entegre edildi ve ürün ekleme API’si tamamlandı)
   }
 }

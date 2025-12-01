@@ -52,15 +52,7 @@ export default function InventoryPage() {
   const [selectedCategory, setSelectedCategory] = useState('Tümü');
 
   // --- STOK VERİLERİ VE YÖNETİMİ ---
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
->>>>>>> bc05bdb (modül backend'e bağlandı)
-=======
->>>>>>> bc05bdb (modül backend'e bağlandı)
-const [stocks, setStocks] = useState<StockItem[]>([]);
+  const [stocks, setStocks] = useState<StockItem[]>([]);
   const [stockForm, setStockForm] = useState({
     name: "",
     barcode: "",
@@ -71,8 +63,6 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
     location: "",
     supplier: "",
   });
-<<<<<<< HEAD
-<<<<<<< HEAD
 
   // --- DEMİRBAŞ (ASSET) VERİLERİ ---
   const [assets, setAssets] = useState<Asset[]>([
@@ -82,47 +72,6 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
     { id: 4, name: 'Toyota Hilux (Lojistik)', serial: '34ABC123', category: 'Araç', assignedTo: 'Ali Veli', status: 'Kullanımda', purchaseDate: '2022-08-01', value: '1250000' },
   ]);
   const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
-=======
-=======
->>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
-  const [stocks, setStocks] = useState<StockItem[]>([]);
-
-  React.useEffect(() => {
-  const fetchStocks = async () => {
-    try {
-      const res = await fetch("/api/inventory/products");
-      const data = await res.json();
-      setStocks(data);
-    } catch (err) {
-      console.error("Stok verisi çekilemedi:", err);
-    }
-  };
-
-  fetchStocks();
-}, []);
-
-
-<<<<<<< HEAD
->>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
-=======
-
-=======
-
->>>>>>> bc05bdb (modül backend'e bağlandı)
-  // --- DEMİRBAŞ (ASSET) VERİLERİ ---
-  const [assets, setAssets] = useState<Asset[]>([
-    { id: 1, name: 'Forklift #1', serial: 'SN-2023-001', category: 'Araç', assignedTo: 'Mehmet Kaya', status: 'Kullanımda', purchaseDate: '2023-01-15', value: '285000' },
-    { id: 2, name: 'MacBook Pro M2', serial: 'C02XY...', category: 'IT', assignedTo: '-', status: 'Boşta', purchaseDate: '2024-05-20', value: '65000' },
-    { id: 3, name: 'Cisco Router XE-550', serial: 'CSC-2024-789', category: 'IT', assignedTo: 'IT Odası', status: 'Kullanımda', purchaseDate: '2024-03-10', value: '28000' },
-    { id: 4, name: 'Toyota Hilux (Lojistik)', serial: '34ABC123', category: 'Araç', assignedTo: 'Ali Veli', status: 'Kullanımda', purchaseDate: '2022-08-01', value: '1250000' },
-  ]);
-  const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
-<<<<<<< HEAD
->>>>>>> bc05bdb (modül backend'e bağlandı)
-=======
->>>>>>> cfa7343 (envantör modülü sqlite veritabanına bağlandı)
-=======
->>>>>>> bc05bdb (modül backend'e bağlandı)
 
   // --- STOK HAREKETLERİ ---
   const [movements, setMovements] = useState<StockMovement[]>([
@@ -203,7 +152,6 @@ const [stocks, setStocks] = useState<StockItem[]>([]);
       })
     );
   };
-
   // Stok Düzenleme Modal Aç
   const handleEditStock = (item: StockItem) => {
     setSelectedItem(item);

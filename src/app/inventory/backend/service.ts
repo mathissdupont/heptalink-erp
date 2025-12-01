@@ -11,6 +11,7 @@ export type Product = {
   barcode: string | null;
   min_stock: number;
   is_active: number;
+  created_at: string;
 };
 
 // Yeni ürün oluştururken kabul ettiğimiz alanlar

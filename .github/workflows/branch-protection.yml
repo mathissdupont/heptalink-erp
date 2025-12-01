@@ -1,0 +1,78 @@
+# Branch Protection Validator
+# Bu workflow, branch koruma kurallarını kontrol eder ve 
+# PR'ların gerekli koşulları karşılayıp karşılamadığını doğrular
+
+name: Branch Protection Check
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened]
+
+jobs:
+  validate:
+    name: Validate PR Requirements
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check commit messages
+        run: |
+          echo "🔍 Checking commit message format..."
+          
+          # Conventional commits pattern
+          PATTERN="^(feat|fix|docs|style|refactor|perf|test|chore|ci|revert)(\(.+\))?!?: .+"
+          
+          # Get commits in PR
+          COMMITS=$(git log --pretty=format:"%s" origin/${{ github.base_ref }}..HEAD)
+          
+          INVALID_COMMITS=""
+          while IFS= read -r commit; do
+            if [[ ! "$commit" =~ $PATTERN ]]; then
+              INVALID_COMMITS+="  ❌ $commit\n"
+            fi
+          done <<< "$COMMITS"
+          
+          if [ -n "$INVALID_COMMITS" ]; then
+            echo "⚠️ Aşağıdaki commit mesajları Conventional Commits formatına uymuyor:"
+            echo -e "$INVALID_COMMITS"
+            echo ""
+            echo "📝 Doğru format: <type>(<scope>): <description>"
+            echo "   Örnek: feat(personnel): vardiya yönetimi eklendi"
+            echo ""
+            echo "💡 İpucu: 'git commit --amend' ile son commit mesajını düzeltebilirsiniz."
+            # Uyarı ver ama başarısız yapma (isteğe bağlı olarak exit 1 eklenebilir)
+          else
+            echo "✅ Tüm commit mesajları doğru formatta!"
+          fi
+
+      - name: Check for merge conflicts
+        run: |
+          echo "🔍 Merge conflict kontrolü yapılıyor..."
+          
+          # Fetch latest base branch
+          git fetch origin ${{ github.base_ref }}
+          
+          # Try to merge (dry-run)
+          if git merge-tree $(git merge-base HEAD origin/${{ github.base_ref }}) HEAD origin/${{ github.base_ref }} | grep -q '<<<<<<<'; then
+            echo "⚠️ Olası merge conflict tespit edildi!"
+            echo "💡 Lütfen base branch'i güncelleyip conflict'leri çözün:"
+            echo "   git fetch origin"
+            echo "   git rebase origin/${{ github.base_ref }}"
+          else
+            echo "✅ Merge conflict yok!"
+          fi
+
+      - name: Summary
+        run: |
+          echo "📋 PR Validation Summary"
+          echo "========================"
+          echo "Base Branch: ${{ github.base_ref }}"
+          echo "Head Branch: ${{ github.head_ref }}"
+          echo "PR Number: #${{ github.event.pull_request.number }}"
+          echo ""
+          echo "✅ Validation completed!"

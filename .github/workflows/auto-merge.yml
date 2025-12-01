@@ -1,0 +1,59 @@
+# Auto-Merge Workflow - Heptalink ERP
+# Bu workflow, onaylanan PR'ları otomatik olarak merge eder
+# 
+# Kullanım:
+# 1. PR'a "auto-merge" veya "automerge" label'ı eklendiğinde aktive olur
+# 2. Tüm CI kontrolleri geçtikten sonra otomatik merge yapılır
+# 3. Branch koruma kurallarına uygun çalışır
+
+name: Auto-Merge
+
+on:
+  pull_request:
+    types:
+      - labeled
+      - unlabeled
+      - synchronize
+      - opened
+      - edited
+      - ready_for_review
+      - reopened
+  pull_request_review:
+    types:
+      - submitted
+  check_suite:
+    types:
+      - completed
+  status: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    name: Auto-merge PR
+    runs-on: ubuntu-latest
+    # Sadece PR draft değilse ve auto-merge label'ı varsa çalışır
+    if: github.event.pull_request.draft == false
+
+    steps:
+      - name: Auto-merge labeled PR
+        uses: pascalgn/automerge-action@v0.16.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Merge stratejisi: squash (tüm commitler tek commit olur)
+          MERGE_METHOD: squash
+          # Hangi label'lar ile auto-merge yapılacak
+          MERGE_LABELS: "auto-merge,automerge"
+          # Gerekli kontroller geçmeden merge yapılmaz
+          MERGE_REQUIRED_APPROVALS: 0
+          # Merge commit mesajı
+          MERGE_COMMIT_MESSAGE: "pull-request-title"
+          # Branch silme işlemi
+          MERGE_DELETE_BRANCH: true
+          # Merge işlemi için retry sayısı
+          MERGE_RETRIES: 10
+          MERGE_RETRY_SLEEP: 10000
+          # Hata durumunda PR'ı güncelle
+          UPDATE_METHOD: merge

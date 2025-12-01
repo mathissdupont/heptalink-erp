@@ -36,6 +36,7 @@ type StockMovement = {
   user: string;
 };
 
+
 export default function InventoryPage() {
   // Sekme Yönetimi (Stoklar vs Demirbaşlar vs Hareketler)
   const [activeTab, setActiveTab] = useState<'stocks' | 'assets' | 'movements'>('stocks');
@@ -51,13 +52,26 @@ export default function InventoryPage() {
   const [selectedCategory, setSelectedCategory] = useState('Tümü');
 
   // --- STOK VERİLERİ VE YÖNETİMİ ---
-  const [stocks, setStocks] = useState<StockItem[]>([
-    { id: 101, barcode: '869000152', name: 'Dell Latitude 3520', category: 'IT Ekipman', quantity: 5, minStock: 10, price: '25000', location: 'Depo A-12', supplier: 'Dell Türkiye' },
-    { id: 102, barcode: '869000233', name: 'Vida M5x20', category: 'Hırdavat', quantity: 1200, minStock: 500, price: '0.50', location: 'Raf B-05', supplier: 'Makina Ltd.' },
-    { id: 103, barcode: '869000555', name: 'A4 Kağıt (Koli)', category: 'Kırtasiye', quantity: 3, minStock: 5, price: '120', location: 'Depo C-01', supplier: 'Kağıt A.Ş.' },
-    { id: 104, barcode: '869000666', name: 'iPhone 15 Pro', category: 'IT Ekipman', quantity: 2, minStock: 3, price: '45000', location: 'Depo A-08', supplier: 'Apple Türkiye' },
-    { id: 105, barcode: '869000777', name: 'Toner HP LaserJet', category: 'Kırtasiye', quantity: 18, minStock: 10, price: '850', location: 'Raf C-12', supplier: 'HP Store' },
+const [stocks, setStocks] = useState<StockItem[]>([]);
+  const [stockForm, setStockForm] = useState({
+    name: "",
+    barcode: "",
+    category: "",
+    price: "",
+    minStock: "",
+    quantity: "",
+    location: "",
+    supplier: "",
+  });
+
+  // --- DEMİRBAŞ (ASSET) VERİLERİ ---
+  const [assets, setAssets] = useState<Asset[]>([
+    { id: 1, name: 'Forklift #1', serial: 'SN-2023-001', category: 'Araç', assignedTo: 'Mehmet Kaya', status: 'Kullanımda', purchaseDate: '2023-01-15', value: '285000' },
+    { id: 2, name: 'MacBook Pro M2', serial: 'C02XY...', category: 'IT', assignedTo: '-', status: 'Boşta', purchaseDate: '2024-05-20', value: '65000' },
+    { id: 3, name: 'Cisco Router XE-550', serial: 'CSC-2024-789', category: 'IT', assignedTo: 'IT Odası', status: 'Kullanımda', purchaseDate: '2024-03-10', value: '28000' },
+    { id: 4, name: 'Toyota Hilux (Lojistik)', serial: '34ABC123', category: 'Araç', assignedTo: 'Ali Veli', status: 'Kullanımda', purchaseDate: '2022-08-01', value: '1250000' },
   ]);
+  const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
 
   // --- STOK HAREKETLERİ ---
   const [movements, setMovements] = useState<StockMovement[]>([
@@ -66,27 +80,77 @@ export default function InventoryPage() {
     { id: 3, itemName: 'Vida M5x20', type: 'Giriş', quantity: 500, date: '2025-11-22', user: 'Mehmet K.' },
   ]);
 
+  // ---- API YARDIMCI FONKSİYONLARI ----
+  const fetchStocks = async () => {
+    const res = await fetch("/api/inventory/products");
+    const data = await res.json();
+
+    setStocks(
+      data.map((p: any) => ({
+        id: p.id,
+        name: p.name,
+        barcode: p.sku,
+        category: "Belirtilmemiş",
+        quantity: 0,
+        minStock: p.min_stock ?? 0,
+        price: Number(p.price ?? 0),
+        location: "",
+        supplier: "",
+      }))
+    );
+  };
+
+  const createProduct = async () => {
+    await fetch("/api/inventory/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: stockForm.name, sku: stockForm.barcode }),
+    });
+    await fetchStocks();
+  };
+
+  const updateProduct = async (id: number, payload: any) => {
+    await fetch(`/api/inventory/products/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    await fetchStocks();
+  };
+
+  const deleteProduct = async (id: number) => {
+    await fetch(`/api/inventory/products/${id}`, { method: "DELETE" });
+    await fetchStocks();
+  };
+
+  React.useEffect(() => {
+    fetchStocks();
+  }, []);
+
   // Hızlı Stok Giriş/Çıkış Fonksiyonu
   const updateStock = (id: number, change: number) => {
-    setStocks(stocks.map(item => {
-      if (item.id === id) {
-        const newQty = item.quantity + change;
-        // Hareket kaydı ekle
-        if (change !== 0) {
-          const newMovement: StockMovement = {
-            id: Date.now(),
-            itemName: item.name,
-            type: change > 0 ? 'Giriş' : 'Çıkış',
-            quantity: Math.abs(change),
-            date: new Date().toISOString().split('T')[0],
-            user: 'Admin'
-          };
-          setMovements([newMovement, ...movements]);
+    setStocks(prev =>
+      prev.map(item => {
+        if (item.id === id) {
+          const newQty = item.quantity + change;
+
+          if (change !== 0) {
+            const newMovement: StockMovement = {
+              id: Date.now(),
+              itemName: item.name,
+              type: change > 0 ? 'Giriş' : 'Çıkış',
+              quantity: Math.abs(change),
+              date: new Date().toISOString().split('T')[0],
+              user: 'Admin',
+            };
+            setMovements(m => [newMovement, ...m]);
+          }
+
+          return { ...item, quantity: newQty < 0 ? 0 : newQty };
         }
-        return { ...item, quantity: newQty < 0 ? 0 : newQty }; // Eksiye düşmeyi engelle
-      }
-      return item;
-    }));
+        return item;
+      })
+    );
   };
 
   // Stok Düzenleme Modal Aç
@@ -96,33 +160,26 @@ export default function InventoryPage() {
       name: item.name,
       barcode: item.barcode,
       category: item.category,
-      price: item.price,
+      price: String(item.price),
       minStock: String(item.minStock),
       quantity: String(item.quantity),
       location: item.location || '',
-      supplier: item.supplier || ''
+      supplier: item.supplier || '',
     });
     setIsEditModalOpen(true);
   };
 
   // Stok Düzenleme Kaydet
-  const handleUpdateStock = (e: React.FormEvent) => {
+  const handleUpdateStock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedItem) return;
-    setStocks(stocks.map(item => item.id === selectedItem.id ? {
-      ...item,
+
+    await updateProduct(selectedItem.id, {
       name: stockForm.name,
-      barcode: stockForm.barcode,
-      category: stockForm.category,
-      price: stockForm.price,
-      minStock: Number(stockForm.minStock),
-      quantity: Number(stockForm.quantity),
-      location: stockForm.location,
-      supplier: stockForm.supplier
-    } : item));
+      min_stock: Number(stockForm.minStock),
+    });
+
     setIsEditModalOpen(false);
-    setSelectedItem(null);
-    setStockForm({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '' });
   };
 
   // Stok Silme Modal Aç
@@ -132,11 +189,10 @@ export default function InventoryPage() {
   };
 
   // Stok Silme Onayla
-  const confirmDeleteStock = () => {
+  const confirmDeleteStock = async () => {
     if (!selectedItem) return;
-    setStocks(stocks.filter(item => item.id !== selectedItem.id));
+    await deleteProduct(selectedItem.id);
     setIsDeleteModalOpen(false);
-    setSelectedItem(null);
   };
 
   // Demirbaş Zimmet Modal Aç
@@ -148,7 +204,7 @@ export default function InventoryPage() {
       category: asset.category,
       assignedTo: asset.assignedTo === '-' ? '' : asset.assignedTo,
       status: asset.status,
-      value: asset.value || ''
+      value: asset.value || '',
     });
     setIsAssetAssignModalOpen(true);
   };
@@ -157,36 +213,33 @@ export default function InventoryPage() {
   const handleUpdateAsset = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAsset) return;
-    setAssets(assets.map(asset => asset.id === selectedAsset.id ? {
-      ...asset,
-      name: assetForm.name,
-      serial: assetForm.serial,
-      category: assetForm.category,
-      assignedTo: assetForm.assignedTo || '-',
-      status: assetForm.status as any,
-      value: assetForm.value
-    } : asset));
+
+    setAssets(prev =>
+      prev.map(asset =>
+        asset.id === selectedAsset.id
+          ? {
+              ...asset,
+              name: assetForm.name,
+              serial: assetForm.serial,
+              category: assetForm.category,
+              assignedTo: assetForm.assignedTo || '-',
+              status: assetForm.status as any,
+              value: assetForm.value,
+            }
+          : asset
+      )
+    );
+
     setIsAssetAssignModalOpen(false);
     setSelectedAsset(null);
     setAssetForm({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
   };
 
-  // --- DEMİRBAŞ (ASSET) VERİLERİ ---
-  const [assets, setAssets] = useState<Asset[]>([
-    { id: 1, name: 'Forklift #1', serial: 'SN-2023-001', category: 'Araç', assignedTo: 'Mehmet Kaya', status: 'Kullanımda', purchaseDate: '2023-01-15', value: '285000' },
-    { id: 2, name: 'MacBook Pro M2', serial: 'C02XY...', category: 'IT', assignedTo: '-', status: 'Boşta', purchaseDate: '2024-05-20', value: '65000' },
-    { id: 3, name: 'Cisco Router XE-550', serial: 'CSC-2024-789', category: 'IT', assignedTo: 'IT Odası', status: 'Kullanımda', purchaseDate: '2024-03-10', value: '28000' },
-    { id: 4, name: 'Toyota Hilux (Lojistik)', serial: '34ABC123', category: 'Araç', assignedTo: 'Ali Veli', status: 'Kullanımda', purchaseDate: '2022-08-01', value: '1250000' },
-  ]);
-
-  // --- FORM STATE ---
-  const [stockForm, setStockForm] = useState({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '' });
-  const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
-
   // Filtrelenmiş stoklar
   const filteredStocks = stocks.filter(item => {
-    const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          item.barcode.includes(searchQuery);
+    const matchesSearch =
+      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.barcode.includes(searchQuery);
     const matchesCategory = selectedCategory === 'Tümü' || item.category === selectedCategory;
     return matchesSearch && matchesCategory;
   });
@@ -196,53 +249,26 @@ export default function InventoryPage() {
 
   // İstatistikler
   const criticalStockCount = stocks.filter(s => s.quantity <= s.minStock).length;
-  const totalStockValue = stocks.reduce((acc, s) => acc + (s.quantity * Number(s.price)), 0);
+  const totalStockValue = stocks.reduce((acc, s) => acc + s.quantity * Number(s.price), 0);
   const totalAssetValue = assets.reduce((acc, a) => acc + Number(a.value || 0), 0);
 
   // Yeni Kayıt Ekleme
-  const handleAddItem = (e: React.FormEvent) => {
+  const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (activeTab === 'stocks') {
-      const newItem: StockItem = {
-        id: Date.now(),
-        name: stockForm.name,
-        barcode: stockForm.barcode,
-        category: stockForm.category,
-        price: stockForm.price,
-        minStock: Number(stockForm.minStock),
-        quantity: Number(stockForm.quantity),
-        location: stockForm.location,
-        supplier: stockForm.supplier
-      };
-      setStocks([...stocks, newItem]);
-      // Hareket kaydı ekle
-      const newMovement: StockMovement = {
-        id: Date.now(),
-        itemName: stockForm.name,
-        type: 'Giriş',
-        quantity: Number(stockForm.quantity),
-        date: new Date().toISOString().split('T')[0],
-        user: 'Admin'
-      };
-      setMovements([newMovement, ...movements]);
-    } else {
-      const newAsset: Asset = {
-        id: Date.now(),
-        name: assetForm.name,
-        serial: assetForm.serial,
-        category: assetForm.category,
-        assignedTo: assetForm.assignedTo || '-',
-        status: assetForm.status as any,
-        purchaseDate: new Date().toISOString().split('T')[0],
-        value: assetForm.value
-      };
-      setAssets([...assets, newAsset]);
-    }
+    await createProduct();
     setIsModalOpen(false);
-    // Formları temizle
-    setStockForm({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '' });
-    setAssetForm({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
+    setStockForm({
+      name: "",
+      barcode: "",
+      category: "",
+      price: "",
+      minStock: "",
+      quantity: "",
+      location: "",
+      supplier: "",
+    });
   };
+
 
   return (
     <DashboardLayout title="Varlık ve Stok Yönetimi">
@@ -814,4 +840,4 @@ export default function InventoryPage() {
       )}
     </DashboardLayout>
   );
-}
+  }

@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import path from 'path';
+import fs from 'fs';
 import { initializePersonnelDB } from './database';
 
 // Database dosya yolu
@@ -10,6 +11,16 @@ let db: Database.Database | null = null;
 
 export function getPersonnelDB(): Database.Database {
   if (!db) {
+    // Ensure directory exists for DB file
+    const dir = path.dirname(DB_PATH);
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+    } catch (e) {
+      console.error('❌ Failed to create DB directory:', dir, e);
+    }
+
     db = new Database(DB_PATH, { verbose: process.env.NODE_ENV === 'development' ? console.log : undefined });
     db.pragma('journal_mode = WAL'); // Write-Ahead Logging için performans
     console.log('✅ Personnel Database (SQLite) connected successfully');

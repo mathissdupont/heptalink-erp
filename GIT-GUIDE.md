@@ -14,6 +14,7 @@ Heptalink ERP projesi için Git ve GitHub kullanım rehberi.
 6. [Conflict Çözümleme](#conflict-çözümleme)
 7. [Best Practices](#best-practices)
 8. [Sık Karşılaşılan Sorunlar](#sık-karşılaşılan-sorunlar)
+9. [Otomatik Merge Sistemi](#-otomatik-merge-sistemi-github-actions)
 
 ---
 
@@ -811,6 +812,94 @@ git checkout -b feature/next-feature
 
 ---
 
+## 🤖 Otomatik Merge Sistemi (GitHub Actions)
+
+Bu projede GitHub Actions ile otomatik merge sistemi kullanılmaktadır. Farklı branch'lerdeki çalışmalar kolayca main branch'e entegre edilebilir.
+
+### Otomatik Merge Nasıl Çalışır?
+
+1. **PR Oluştur:** Feature branch'inizi push edip Pull Request açın
+2. **Label Ekle:** PR'a `auto-merge` veya `automerge` label'ı ekleyin
+3. **CI Kontrolleri:** Tüm testler ve lint kontrolleri otomatik çalışır
+4. **Otomatik Merge:** Kontroller geçtikten sonra PR otomatik merge edilir
+
+### Label Ekleme
+
+```bash
+# GitHub CLI ile label ekle
+gh pr edit <PR-NUMBER> --add-label "auto-merge"
+
+# veya GitHub web arayüzünden:
+# PR sayfası → Sağ panel → Labels → "auto-merge" seç
+```
+
+### Merge Stratejileri
+
+| Strateji | Açıklama | Kullanım Durumu |
+|----------|----------|-----------------|
+| `squash` | Tüm commitler tek commit olur | Temiz geçmiş için (varsayılan) |
+| `merge` | Tüm commitler korunur | Detaylı geçmiş için |
+| `rebase` | Commitler yeniden uygulanır | Lineer geçmiş için |
+
+### CI Pipeline Aşamaları
+
+```
+PR açıldığında otomatik çalışır:
+
+1. ✅ Lint (ESLint kontrolü)
+2. ✅ Build (Next.js build)
+3. ✅ TypeScript (Tip kontrolü)
+4. ✅ Branch Protection (Commit mesajı formatı)
+```
+
+### Manuel Merge vs Otomatik Merge
+
+**Manuel Merge (Önerilen - İlk başlayanlar için):**
+```bash
+# 1. Main'i güncel tut
+git checkout main
+git pull origin main
+
+# 2. Feature branch'i merge et
+git merge feature/your-feature
+
+# 3. Conflict varsa çöz (VS Code yardımıyla)
+# 4. Push et
+git push origin main
+```
+
+**Otomatik Merge (Takım çalışması için):**
+1. PR aç
+2. `auto-merge` label'ı ekle
+3. Otomatik tamamlanır
+
+### Merge Conflict Önleme İpuçları
+
+```bash
+# 1. Düzenli olarak main'i feature branch'inize çekin
+git checkout feature/my-feature
+git fetch origin
+git rebase origin/main
+
+# 2. Küçük ve sık PR'lar açın
+# 3. Aynı dosyada çalışan kişilerle iletişimde olun
+# 4. PR'ları bekletmeyin, hızlıca review alın
+```
+
+### Branch Koruma Kuralları
+
+GitHub'da branch koruma kuralları ayarlayarak güvenliği artırabilirsiniz:
+
+1. **GitHub Repository** → **Settings** → **Branches**
+2. **Add rule** → Branch name pattern: `main`
+3. Önerilen ayarlar:
+   - ✅ Require a pull request before merging
+   - ✅ Require status checks to pass before merging
+   - ✅ Require branches to be up to date before merging
+   - ✅ Require conversation resolution before merging
+
+---
+
 ## 📚 Ek Kaynaklar
 
 - **Resmi Git Dokümantasyonu:** https://git-scm.com/doc
@@ -819,6 +908,7 @@ git checkout -b feature/next-feature
 - **Conventional Commits:** https://www.conventionalcommits.org
 - **Git Flow:** https://nvie.com/posts/a-successful-git-branching-model/
 - **GitHub CLI:** https://cli.github.com/manual/
+- **GitHub Actions:** https://docs.github.com/en/actions
 
 ---
 
@@ -838,6 +928,6 @@ git status --help
 
 ---
 
-**Son Güncelleme:** 22 Kasım 2025  
-**Versiyon:** 1.0.0  
+**Son Güncelleme:** 1 Aralık 2025  
+**Versiyon:** 1.1.0  
 **Proje:** Heptalink ERP

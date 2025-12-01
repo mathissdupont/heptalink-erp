@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { Plus, Search, X, User, Calendar, Clock, Briefcase, Phone, Mail, Filter, Edit, Trash2, CheckCircle } from 'lucide-react';
 
@@ -356,9 +356,7 @@ export default function PersonnelPage() {
       if (res.ok) {
         await fetchEmployees();
         await fetchStats();
-        setIsModalOpen(false);
-        setSelectedEmployee(null);
-        setFormData({ name: '', dept: '', role: '', phone: '', email: '', salary: '', type: 'Tam Zamanlı', hireDate: '' });
+        handleCloseModal();
       } else {
         const error = await res.json();
         alert(error.message || 'Personel eklenirken hata oluştu!');
@@ -531,29 +529,36 @@ export default function PersonnelPage() {
     return employees.filter(emp => emp.type === 'Vardiyalı');
   };
 
-  // Filtered employees based on search query
-  const filteredEmployees = employees.filter(emp => {
-    if (!searchQuery.trim()) return true;
+  // Handle modal close with form reset
+  const handleCloseModal = useCallback(() => {
+    setIsModalOpen(false);
+    setSelectedEmployee(null);
+    setFormData({ name: '', dept: '', role: '', phone: '', email: '', salary: '', type: 'Tam Zamanlı', hireDate: '' });
+  }, []);
+
+  // Filtered employees based on search query (memoized)
+  const filteredEmployees = useMemo(() => {
+    if (!searchQuery.trim()) return employees;
     const query = searchQuery.toLowerCase();
-    return (
+    return employees.filter(emp => (
       emp.name.toLowerCase().includes(query) ||
       emp.dept.toLowerCase().includes(query) ||
       emp.role.toLowerCase().includes(query) ||
       emp.email.toLowerCase().includes(query) ||
       emp.phone.toLowerCase().includes(query)
-    );
-  });
+    ));
+  }, [employees, searchQuery]);
 
-  // Filtered leaves based on search query
-  const filteredLeaves = leaves.filter(leave => {
-    if (!searchQuery.trim()) return true;
+  // Filtered leaves based on search query (memoized)
+  const filteredLeaves = useMemo(() => {
+    if (!searchQuery.trim()) return leaves;
     const query = searchQuery.toLowerCase();
-    return (
+    return leaves.filter(leave => (
       leave.employeeName.toLowerCase().includes(query) ||
       leave.type.toLowerCase().includes(query) ||
       leave.reason.toLowerCase().includes(query)
-    );
-  });
+    ));
+  }, [leaves, searchQuery]);
 
   return (
     <DashboardLayout title="Personel Yönetimi">
@@ -1053,14 +1058,14 @@ export default function PersonnelPage() {
 
       {/* ADD/EDIT EMPLOYEE MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200" onClick={() => { setIsModalOpen(false); setSelectedEmployee(null); setFormData({ name: '', dept: '', role: '', phone: '', email: '', salary: '', type: 'Tam Zamanlı', hireDate: '' }); }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200" onClick={handleCloseModal}>
           <div className="bg-white rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
             <div className="px-6 py-4 border-b flex justify-between items-center bg-gradient-to-r from-blue-50 to-indigo-50">
                 <div>
                   <h3 className="font-bold text-lg text-gray-800">{selectedEmployee ? 'Personel Düzenle' : 'Yeni Personel Kartı'}</h3>
                   <p className="text-xs text-gray-500 mt-0.5">{selectedEmployee ? 'Personel bilgilerini güncelleyin' : 'Tüm bilgileri eksiksiz doldurun'}</p>
                 </div>
-                <button onClick={() => { setIsModalOpen(false); setSelectedEmployee(null); setFormData({ name: '', dept: '', role: '', phone: '', email: '', salary: '', type: 'Tam Zamanlı', hireDate: '' }); }} className="p-2 hover:bg-gray-100 rounded-lg transition"><X className="text-gray-400 hover:text-red-500 transition"/></button>
+                <button onClick={handleCloseModal} className="p-2 hover:bg-gray-100 rounded-lg transition"><X className="text-gray-400 hover:text-red-500 transition"/></button>
             </div>
             <form onSubmit={handleAddEmployee} className="p-8 grid grid-cols-2 gap-6 max-h-[70vh] overflow-y-auto">
                 <div className="col-span-2 md:col-span-1">

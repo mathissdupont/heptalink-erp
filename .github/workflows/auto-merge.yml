@@ -34,8 +34,13 @@ jobs:
   auto-merge:
     name: Auto-merge PR
     runs-on: ubuntu-latest
-    # Sadece PR draft değilse ve auto-merge label'ı varsa çalışır
-    if: github.event.pull_request.draft == false
+    # Sadece PR draft değilse çalışır
+    # Label kontrolü automerge-action tarafından yapılır (MERGE_LABELS env variable)
+    if: |
+      github.event.pull_request.draft == false || 
+      github.event_name == 'check_suite' || 
+      github.event_name == 'status' ||
+      github.event_name == 'pull_request_review'
 
     steps:
       - name: Auto-merge labeled PR

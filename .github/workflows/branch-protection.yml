@@ -57,14 +57,16 @@ jobs:
           # Fetch latest base branch
           git fetch origin ${{ github.base_ref }}
           
-          # Try to merge (dry-run)
-          if git merge-tree $(git merge-base HEAD origin/${{ github.base_ref }}) HEAD origin/${{ github.base_ref }} | grep -q '<<<<<<<'; then
+          # Try a test merge to check for conflicts
+          if ! git merge --no-commit --no-ff origin/${{ github.base_ref }} 2>/dev/null; then
             echo "⚠️ Olası merge conflict tespit edildi!"
             echo "💡 Lütfen base branch'i güncelleyip conflict'leri çözün:"
             echo "   git fetch origin"
             echo "   git rebase origin/${{ github.base_ref }}"
+            git merge --abort 2>/dev/null || true
           else
             echo "✅ Merge conflict yok!"
+            git merge --abort 2>/dev/null || true
           fi
 
       - name: Summary

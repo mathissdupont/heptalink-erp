@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+const API_URL =
+  process.env.NEXT_PUBLIC_ADMIN_API_URL ?? "http://localhost:8000";
+
 export default function LoginPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
@@ -27,22 +30,51 @@ export default function LoginPage() {
     setIsLoading(true);
     setError("");
 
-    // Simüle edilmiş giriş işlemi
-    setTimeout(() => {
-      if (
-        formData.email === "admin@heptalink.com" &&
-        formData.password === "admin123"
-      ) {
-        // Başarılı giriş → admin dashboard'a git
-        router.push("/admin/dashboard");
-      } else if (formData.email && formData.password) {
-        // Demo: email & şifre doluysa yine dashboard'a al
-        router.push("/admin/dashboard");
-      } else {
-        setError("Lütfen tüm alanları doldurunuz.");
+    try {
+      const res = await fetch("http://localhost:8000/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+        }),
+      });
+
+      if (!res.ok) {
+        if (res.status === 401) {
+          setError("E-posta veya şifre hatalı.");
+        } else if (res.status === 422) {
+          setError("Lütfen geçerli bir e-posta ve şifre giriniz.");
+        } else {
+          setError("Giriş yapılırken bir hata oluştu. Lütfen tekrar deneyin.");
+        }
         setIsLoading(false);
+        return;
       }
-    }, 1000);
+
+      const data = await res.json();
+      // Beklenen response: { access_token, token_type, user }
+      if (!data.access_token) {
+        setError("Sunucudan geçersiz yanıt alındı.");
+        setIsLoading(false);
+        return;
+      }
+
+      // Token ve kullanıcı bilgisini tarayıcıda sakla
+      if (typeof window !== "undefined") {
+        localStorage.setItem("admin_token", data.access_token);
+        localStorage.setItem("admin_user", JSON.stringify(data.user));
+      }
+
+      // Başarılı giriş → admin dashboard'a git
+      router.push("/admin/dashboard");
+    } catch (err) {
+      console.error("Login error:", err);
+      setError("Sunucuya bağlanırken bir hata oluştu.");
+      setIsLoading(false);
+    }
   };
 
   return (

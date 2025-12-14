@@ -694,7 +694,7 @@ const SalesPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Sepet */}
+             {/* Sepet */}
               <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 flex flex-col h-[500px]">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
@@ -764,6 +764,7 @@ const SalesPage: React.FC = () => {
                     </table>
                   )}
                 </div>
+                
                 <div className="mt-4 pt-4 border-t border-gray-100">
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-xs font-bold text-gray-600 uppercase flex items-center gap-1">

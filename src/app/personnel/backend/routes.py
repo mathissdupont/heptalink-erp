@@ -1,0 +1,366 @@
+"""
+Personnel Modülü - Flask Routes
+Personnel Module - REST API Endpoints
+"""
+
+from flask import Blueprint, request, jsonify
+import logging
+from .employees import get_employee_service
+from .shifts import get_shift_service
+from .leaves import get_leave_service
+from .shift_presets import get_shift_preset_service
+
+logger = logging.getLogger(__name__)
+
+personnel_bp = Blueprint('personnel', __name__, url_prefix='/api/personnel')
+
+# Service instances
+employee_service = get_employee_service()
+shift_service = get_shift_service()
+leave_service = get_leave_service()
+preset_service = get_shift_preset_service()
+
+
+# ===== ÇALIŞANLAR =====
+
+@personnel_bp.route('/employees', methods=['GET'])
+def list_employees():
+    """Tüm çalışanları listele"""
+    try:
+        status = request.args.get('status')
+        department = request.args.get('department')
+        
+        employees = employee_service.get_all(status=status, department=department)
+        
+        return jsonify({
+            'success': True,
+            'data': employees,
+            'count': len(employees),
+        }), 200
+    except Exception as e:
+        logger.error(f"❌ List employees failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/employees/<int:employee_id>', methods=['GET'])
+def get_employee(employee_id: int):
+    """Çalışanı getir"""
+    try:
+        employee = employee_service.get_by_id(employee_id)
+        
+        if not employee:
+            return jsonify({'success': False, 'error': 'Employee not found'}), 404
+        
+        return jsonify({'success': True, 'data': employee}), 200
+    except Exception as e:
+        logger.error(f"❌ Get employee failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/employees', methods=['POST'])
+def create_employee():
+    """Yeni çalışan oluştur"""
+    try:
+        data = request.get_json()
+        
+        if not data.get('firstName') or not data.get('lastName') or not data.get('email'):
+            return jsonify({'success': False, 'error': 'Missing required fields'}), 400
+        
+        employee = employee_service.create(data)
+        return jsonify({'success': True, 'data': employee}), 201
+    except Exception as e:
+        logger.error(f"❌ Create employee failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/employees/<int:employee_id>', methods=['PUT'])
+def update_employee(employee_id: int):
+    """Çalışanı güncelle"""
+    try:
+        data = request.get_json()
+        
+        employee = employee_service.update(employee_id, data)
+        return jsonify({'success': True, 'data': employee}), 200
+    except Exception as e:
+        logger.error(f"❌ Update employee failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/employees/<int:employee_id>', methods=['DELETE'])
+def delete_employee(employee_id: int):
+    """Çalışanı sil"""
+    try:
+        employee_service.delete(employee_id)
+        return jsonify({'success': True, 'message': 'Employee deleted'}), 200
+    except Exception as e:
+        logger.error(f"❌ Delete employee failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/employees/stats', methods=['GET'])
+def get_employee_stats():
+    """Çalışan istatistikleri"""
+    try:
+        stats = employee_service.get_stats()
+        return jsonify({'success': True, 'data': stats}), 200
+    except Exception as e:
+        logger.error(f"❌ Get stats failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ===== VARDIYALAR =====
+
+@personnel_bp.route('/shifts', methods=['GET'])
+def list_shifts():
+    """Tüm vardiyaları listele"""
+    try:
+        employee_id = request.args.get('employeeId', type=int)
+        date = request.args.get('date')
+        
+        shifts = shift_service.get_all(employee_id=employee_id, date=date)
+        
+        return jsonify({
+            'success': True,
+            'data': shifts,
+            'count': len(shifts),
+        }), 200
+    except Exception as e:
+        logger.error(f"❌ List shifts failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/shifts/<int:shift_id>', methods=['GET'])
+def get_shift(shift_id: int):
+    """Vardiyayı getir"""
+    try:
+        shift = shift_service.get_by_id(shift_id)
+        
+        if not shift:
+            return jsonify({'success': False, 'error': 'Shift not found'}), 404
+        
+        return jsonify({'success': True, 'data': shift}), 200
+    except Exception as e:
+        logger.error(f"❌ Get shift failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/shifts', methods=['POST'])
+def create_shift():
+    """Vardiya oluştur"""
+    try:
+        data = request.get_json()
+        
+        if not data.get('employeeId') or not data.get('date') or not data.get('startTime') or not data.get('endTime'):
+            return jsonify({'success': False, 'error': 'Missing required fields'}), 400
+        
+        shift = shift_service.create(data)
+        return jsonify({'success': True, 'data': shift}), 201
+    except ValueError as e:
+        if str(e) == 'SHIFT_OVERLAP':
+            return jsonify({'success': False, 'error': 'Shift overlap detected'}), 409
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        logger.error(f"❌ Create shift failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/shifts/<int:shift_id>', methods=['PUT'])
+def update_shift(shift_id: int):
+    """Vardiyayı güncelle"""
+    try:
+        data = request.get_json()
+        
+        shift = shift_service.update(shift_id, data)
+        return jsonify({'success': True, 'data': shift}), 200
+    except Exception as e:
+        logger.error(f"❌ Update shift failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/shifts/<int:shift_id>', methods=['DELETE'])
+def delete_shift(shift_id: int):
+    """Vardiyayı sil"""
+    try:
+        shift_service.delete(shift_id)
+        return jsonify({'success': True, 'message': 'Shift deleted'}), 200
+    except Exception as e:
+        logger.error(f"❌ Delete shift failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ===== İZİNLER =====
+
+@personnel_bp.route('/leaves', methods=['GET'])
+def list_leaves():
+    """Tüm izinleri listele"""
+    try:
+        employee_id = request.args.get('employeeId', type=int)
+        status = request.args.get('status')
+        
+        leaves = leave_service.get_all(employee_id=employee_id, status=status)
+        
+        return jsonify({
+            'success': True,
+            'data': leaves,
+            'count': len(leaves),
+        }), 200
+    except Exception as e:
+        logger.error(f"❌ List leaves failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/leaves/<int:leave_id>', methods=['GET'])
+def get_leave(leave_id: int):
+    """İzni getir"""
+    try:
+        leave = leave_service.get_by_id(leave_id)
+        
+        if not leave:
+            return jsonify({'success': False, 'error': 'Leave not found'}), 404
+        
+        return jsonify({'success': True, 'data': leave}), 200
+    except Exception as e:
+        logger.error(f"❌ Get leave failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/leaves', methods=['POST'])
+def create_leave():
+    """İzin talebi oluştur"""
+    try:
+        data = request.get_json()
+        
+        if not data.get('employeeId') or not data.get('startDate') or not data.get('endDate') or not data.get('type'):
+            return jsonify({'success': False, 'error': 'Missing required fields'}), 400
+        
+        leave = leave_service.create(data)
+        return jsonify({'success': True, 'data': leave}), 201
+    except Exception as e:
+        logger.error(f"❌ Create leave failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/leaves/<int:leave_id>', methods=['PUT'])
+def update_leave_status(leave_id: int):
+    """İzin durumunu güncelle"""
+    try:
+        data = request.get_json()
+        status = data.get('status')
+        approved_by = data.get('approvedBy')
+        
+        if not status:
+            return jsonify({'success': False, 'error': 'Status required'}), 400
+        
+        leave = leave_service.update_status(leave_id, status, approved_by)
+        return jsonify({'success': True, 'data': leave}), 200
+    except Exception as e:
+        logger.error(f"❌ Update leave failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/leaves/<int:leave_id>', methods=['DELETE'])
+def delete_leave(leave_id: int):
+    """İzni sil"""
+    try:
+        leave_service.delete(leave_id)
+        return jsonify({'success': True, 'message': 'Leave deleted'}), 200
+    except Exception as e:
+        logger.error(f"❌ Delete leave failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/leaves/pending', methods=['GET'])
+def get_pending_leaves():
+    """Bekleyen izinleri getir"""
+    try:
+        leaves = leave_service.get_pending()
+        return jsonify({'success': True, 'data': leaves, 'count': len(leaves)}), 200
+    except Exception as e:
+        logger.error(f"❌ Get pending leaves failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ===== SHIFT ÖN AYARLARI =====
+
+@personnel_bp.route('/presets', methods=['GET'])
+def list_presets():
+    """Tüm ön ayarları listele"""
+    try:
+        active_only = request.args.get('activeOnly', 'false').lower() == 'true'
+        
+        presets = preset_service.get_all(active_only=active_only)
+        
+        return jsonify({
+            'success': True,
+            'data': presets,
+            'count': len(presets),
+        }), 200
+    except Exception as e:
+        logger.error(f"❌ List presets failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/presets/<int:preset_id>', methods=['GET'])
+def get_preset(preset_id: int):
+    """Ön ayarı getir"""
+    try:
+        preset = preset_service.get_by_id(preset_id)
+        
+        if not preset:
+            return jsonify({'success': False, 'error': 'Preset not found'}), 404
+        
+        return jsonify({'success': True, 'data': preset}), 200
+    except Exception as e:
+        logger.error(f"❌ Get preset failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/presets', methods=['POST'])
+def create_preset():
+    """Ön ayar oluştur"""
+    try:
+        data = request.get_json()
+        
+        if not data.get('name') or not data.get('startTime') or not data.get('endTime'):
+            return jsonify({'success': False, 'error': 'Missing required fields'}), 400
+        
+        preset = preset_service.create(data)
+        return jsonify({'success': True, 'data': preset}), 201
+    except Exception as e:
+        logger.error(f"❌ Create preset failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/presets/<int:preset_id>', methods=['PUT'])
+def update_preset(preset_id: int):
+    """Ön ayarı güncelle"""
+    try:
+        data = request.get_json()
+        
+        preset = preset_service.update(preset_id, data)
+        return jsonify({'success': True, 'data': preset}), 200
+    except Exception as e:
+        logger.error(f"❌ Update preset failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/presets/<int:preset_id>', methods=['DELETE'])
+def delete_preset(preset_id: int):
+    """Ön ayarı sil"""
+    try:
+        preset_service.delete(preset_id)
+        return jsonify({'success': True, 'message': 'Preset deleted'}), 200
+    except Exception as e:
+        logger.error(f"❌ Delete preset failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/presets/<int:preset_id>/toggle', methods=['PUT'])
+def toggle_preset(preset_id: int):
+    """Ön ayarın aktifliğini aç/kapat"""
+    try:
+        preset = preset_service.toggle_active(preset_id)
+        return jsonify({'success': True, 'data': preset}), 200
+    except Exception as e:
+        logger.error(f"❌ Toggle preset failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500

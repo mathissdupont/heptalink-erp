@@ -79,6 +79,7 @@ type Shift = {
 type ShiftPeriod = 'morning' | 'evening' | 'night';
 
 export default function PersonnelPage() {
+  const API_BASE = process.env.NEXT_PUBLIC_API_BASE || 'http://127.0.0.1:5000';
   const [activeTab, setActiveTab] = useState<'list' | 'shifts' | 'leaves'>('list');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
@@ -88,7 +89,7 @@ export default function PersonnelPage() {
   const [selectedPeriod, setSelectedPeriod] = useState<ShiftPeriod>('morning');
   const [isLoading, setIsLoading] = useState(true);
   const [stats, setStats] = useState({ total: 0, active: 0, onLeave: 0, terminated: 0 });
-  const [presets, setPresets] = useState<Array<{ id: number; name: string; startTime: string; endTime: string }>>([]);
+  const [presets, setPresets] = useState<Array<{ id: number; name: string; startTime: string; endTime: string; isActive?: number | boolean; color?: string }>>([]);
   const [selectedPresetId, setSelectedPresetId] = useState<number | null>(null);
   const [autoPlanStart, setAutoPlanStart] = useState<string>('');
   const [autoPlanEnd, setAutoPlanEnd] = useState<string>('');
@@ -104,7 +105,7 @@ export default function PersonnelPage() {
   // Fetch employees from API
   const fetchEmployees = async () => {
     try {
-      const res = await fetch('/api/personnel/employees');
+      const res = await fetch(`${API_BASE}/api/personnel/employees`);
       const response = await res.json();
       const data: ApiEmployee[] = response.data || [];
       setEmployees(data.map((emp) => ({
@@ -127,7 +128,7 @@ export default function PersonnelPage() {
   // Fetch stats from API
   const fetchStats = async () => {
     try {
-      const res = await fetch('/api/personnel/stats');
+      const res = await fetch(`${API_BASE}/api/personnel/employees/stats`);
       const response = await res.json();
       const data = response.data || response;
       setStats(data);
@@ -154,7 +155,7 @@ export default function PersonnelPage() {
   const fetchShifts = async () => {
     try {
       const qs = shiftStartDate && shiftEndDate ? `?startDate=${encodeURIComponent(shiftStartDate)}&endDate=${encodeURIComponent(shiftEndDate)}` : '';
-      const res = await fetch(`/api/personnel/shifts${qs}`);
+      const res = await fetch(`${API_BASE}/api/personnel/shifts${qs}`);
       const response = await res.json();
       const items: ApiShift[] = response.data || [];
 
@@ -211,7 +212,7 @@ export default function PersonnelPage() {
   // Fetch leaves from API
   const fetchLeaves = async () => {
     try {
-      const res = await fetch('/api/personnel/leaves');
+      const res = await fetch(`${API_BASE}/api/personnel/leaves`);
       const response = await res.json();
       const data: ApiLeave[] = response.data || [];
       setLeaves(data.map((leave) => ({
@@ -232,7 +233,7 @@ export default function PersonnelPage() {
   // Fetch active shift presets
   const fetchPresets = async () => {
     try {
-      const res = await fetch('/api/personnel/shift-presets?activeOnly=true');
+      const res = await fetch(`${API_BASE}/api/personnel/presets?activeOnly=true`);
       const response = await res.json();
       const data = response.data || [];
       setPresets(data);
@@ -245,7 +246,7 @@ export default function PersonnelPage() {
   const createPreset = async () => {
     if (!newPreset.name) return alert('Şablon adı zorunlu');
     try {
-      const res = await fetch('/api/personnel/shift-presets', {
+      const res = await fetch(`${API_BASE}/api/personnel/presets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newPreset)
@@ -262,10 +263,8 @@ export default function PersonnelPage() {
 
   const togglePresetActive = async (presetId: number, currentActive: boolean) => {
     try {
-      const res = await fetch('/api/personnel/shift-presets', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: presetId, isActive: !currentActive })
+      const res = await fetch(`${API_BASE}/api/personnel/presets/${presetId}/toggle`, {
+        method: 'PUT'
       });
       if (!res.ok) {
         const j = await res.json();
@@ -280,7 +279,7 @@ export default function PersonnelPage() {
   const deletePreset = async (presetId: number) => {
     if (!confirm('Bu şablonu silmek istediğinize emin misiniz?')) return;
     try {
-      const res = await fetch(`/api/personnel/shift-presets?id=${presetId}`, { method: 'DELETE' });
+      const res = await fetch(`${API_BASE}/api/personnel/presets/${presetId}`, { method: 'DELETE' });
       if (!res.ok) {
         const j = await res.json();
         return alert(j?.message || 'Şablon silinemedi');
@@ -294,7 +293,7 @@ export default function PersonnelPage() {
   const createManualShift = async () => {
     if (!manualShift.employeeId || !manualShift.date) return alert('Çalışan ve tarih zorunlu');
     try {
-      const res = await fetch('/api/personnel/shifts', {
+      const res = await fetch(`${API_BASE}/api/personnel/shifts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -348,7 +347,7 @@ export default function PersonnelPage() {
         isShiftWorker: formData.type === 'Vardiyalı'
       };
 
-      const res = await fetch(selectedEmployee ? `/api/personnel/employees/${selectedEmployee.id}` : '/api/personnel/employees', {
+      const res = await fetch(selectedEmployee ? `${API_BASE}/api/personnel/employees/${selectedEmployee.id}` : `${API_BASE}/api/personnel/employees`, {
         method: selectedEmployee ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -371,7 +370,7 @@ export default function PersonnelPage() {
   const handleDeleteEmployee = async (id: number) => {
     if (confirm('Bu personeli silmek istediğinize emin misiniz?')) {
       try {
-        const res = await fetch(`/api/personnel/employees/${id}`, { method: 'DELETE' });
+        const res = await fetch(`${API_BASE}/api/personnel/employees/${id}`, { method: 'DELETE' });
         if (res.ok) {
           await fetchEmployees();
           await fetchStats();
@@ -406,7 +405,7 @@ export default function PersonnelPage() {
 
       const typeMap: Record<string, string> = { 'Yıllık': 'ANNUAL', 'Hastalık': 'SICK', 'Mazeret': 'UNPAID' };
       
-      const res = await fetch('/api/personnel/leaves', {
+      const res = await fetch(`${API_BASE}/api/personnel/leaves`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -434,11 +433,10 @@ export default function PersonnelPage() {
     try {
       const statusMap: Record<string, string> = { 'Onaylandı': 'APPROVED', 'Reddedildi': 'REJECTED' };
       
-      const res = await fetch('/api/personnel/leaves', {
+      const res = await fetch(`${API_BASE}/api/personnel/leaves/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id,
           status: statusMap[action]
         })
       });
@@ -458,11 +456,10 @@ export default function PersonnelPage() {
     if (!confirm('Bu izni iptal etmek istediğinize emin misiniz?')) return;
     
     try {
-      const res = await fetch('/api/personnel/leaves', {
+      const res = await fetch(`${API_BASE}/api/personnel/leaves/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id,
           status: 'CANCELLED'
         })
       });
@@ -736,9 +733,9 @@ export default function PersonnelPage() {
                           <div className="flex items-center gap-2">
                             <button
                               className="px-2 py-1 text-xs border rounded"
-                              onClick={() => togglePresetActive(p.id, true)}
+                              onClick={() => togglePresetActive(p.id, Boolean(p.isActive))}
                             >
-                              Pasifleştir
+                              {p.isActive ? 'Pasifleştir' : 'Aktifleştir'}
                             </button>
                             <button
                               className="px-2 py-1 text-xs border rounded text-red-600"
@@ -844,7 +841,7 @@ export default function PersonnelPage() {
                           setAutoPlanLoading(true);
                           setAutoPlanResult(null);
                           try {
-                            const res = await fetch('/api/personnel/shifts/auto', {
+                            const res = await fetch(`${API_BASE}/api/personnel/shifts/auto-plan`, {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({ presetId: selectedPresetId, startDate: autoPlanStart, endDate: autoPlanEnd, onlyShiftWorkers: true })

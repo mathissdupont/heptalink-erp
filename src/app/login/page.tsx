@@ -13,7 +13,7 @@ import {
 import Link from "next/link";
 
 const API_URL =
-  process.env.NEXT_PUBLIC_ADMIN_API_URL ?? "http://localhost:8000";
+  process.env.NEXT_PUBLIC_ADMIN_API_URL ?? "http://127.0.0.1:5000";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,7 +31,7 @@ export default function LoginPage() {
     setError("");
 
     try {
-      const res = await fetch("http://localhost:8000/auth/login", {
+      const res = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -65,7 +65,17 @@ yarn install
 pnpm install
 ```
 
-### 3. Geliştirme Sunucusunu Başlatın
+yarn dev
+### 3. Backend'leri Tek Komutla Başlatın
+```bash
+# Varsayılan: Flask 5000, Accounting (FastAPI) 5001, diğer modüller kapalı
+python backend/start_all.py
+
+# Port değiştir / modül aç-kapa örneği:
+# FLASK_PORT=5002 ACCOUNTING_PORT=5003 ENABLE_ACCOUNTING=false ENABLE_INVENTORY=true INVENTORY_PORT=5004 python backend/start_all.py
+```
+
+### 4. Frontend Geliştirme Sunucusunu Başlatın
 ```bash
 npm run dev
 # veya
@@ -75,6 +85,43 @@ pnpm dev
 ```
 
 Tarayıcınızda [http://localhost:3000](http://localhost:3000) adresini açın.
+
+### 5. Modül Bazında Backend Çalıştırma
+- Sadece Flask (personnel dahil):
+```bash
+cd backend
+$env:PYTHONPATH="c:\Users\samet\Desktop\heptalink-erp"
+python app.py
+```
+- Sadece Accounting (FastAPI):
+```bash
+cd src/app/accounting/backend
+$env:PYTHONPATH="c:\Users\samet\Desktop\heptalink-erp\src\app\accounting\backend"
+uvicorn main:app --reload --host 0.0.0.0 --port 5001
+```
+
+### Ortam Değişkenleri (örnek)
+- FLASK_PORT=5000
+- ACCOUNTING_PORT=5001
+- ENABLE_ACCOUNTING=true
+- INVENTORY_PORT=5002
+- ENABLE_INVENTORY=false
+- SALES_PORT=5003
+- ENABLE_SALES=false
+- QUALITY_PORT=5004
+- ENABLE_QUALITY=false
+- MAINTENANCE_PORT=5005
+- ENABLE_MAINTENANCE=false
+- AUTH_PORT=5006
+- ENABLE_AUTH=false
+- NEXT_PUBLIC_API_BASE=http://127.0.0.1:5000
+- NEXT_PUBLIC_ADMIN_API_URL=http://127.0.0.1:5000
+- NEXT_PUBLIC_ACCOUNTING_API_URL=http://127.0.0.1:5001
+- NEXT_PUBLIC_INVENTORY_API_URL=http://127.0.0.1:5002
+- NEXT_PUBLIC_SALES_API_URL=http://127.0.0.1:5003
+- NEXT_PUBLIC_QUALITY_API_URL=http://127.0.0.1:5004
+- NEXT_PUBLIC_MAINTENANCE_API_URL=http://127.0.0.1:5005
+- NEXT_PUBLIC_AUTH_API_URL=http://127.0.0.1:5006
 
 ---
 

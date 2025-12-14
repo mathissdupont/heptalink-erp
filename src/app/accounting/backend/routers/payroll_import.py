@@ -5,7 +5,7 @@ from typing import List
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -38,16 +38,14 @@ def _fetch_personnel_employees() -> List[dict]:
 
 
 @router.post("/payroll")
-def import_payroll(month: str, db: Session = Depends(get_db)):
+def import_payroll(
+    month: str = Query(..., regex=r"^\d{4}-\d{2}$"),
+    db: Session = Depends(get_db),
+):
     """
     Import payroll as expense transactions for the given month (YYYY-MM).
     Idempotent: same month re-import will not duplicate entries.
     """
-    try:
-        datetime.strptime(month, "%Y-%m")
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid month format, expected YYYY-MM")
-
     employees = _fetch_personnel_employees()
     if not employees:
         return {"imported": 0, "skipped": 0, "message": "No employees returned"}
@@ -55,9 +53,16 @@ def import_payroll(month: str, db: Session = Depends(get_db)):
     imported = 0
     skipped = 0
     for emp in employees:
-        full_name = f"{emp.get('firstName','')} {emp.get('lastName','')}".strip() or "Unknown"
+        full_name = " ".join(
+            [emp.get("firstName", "").strip(), emp.get("lastName", "").strip()]
+        ).strip() or "Unknown"
         salary = emp.get("salary")
         if salary is None:
+            skipped += 1
+            continue
+        try:
+            salary_value = float(salary)
+        except (TypeError, ValueError):
             skipped += 1
             continue
 
@@ -77,7 +82,7 @@ def import_payroll(month: str, db: Session = Depends(get_db)):
             category="Personel Maaşı",
             desc=marker_desc,
             method="PayrollImport",
-            amount=float(salary),
+            amount=salary_value,
         )
         db.add(txn)
         imported += 1

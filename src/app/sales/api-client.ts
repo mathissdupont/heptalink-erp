@@ -1,7 +1,7 @@
 // src/app/sales/api-client.ts
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_SALES_API_URL ?? "http://127.0.0.1:8000";
+  process.env.NEXT_PUBLIC_SALES_API_URL ?? "http://127.0.0.1:5003";
 
 export type SaleStatus = "Tamamlandı" | "İade Edildi" | "İptal";
 
@@ -65,6 +65,13 @@ export type Invoice = {
   status: InvoiceStatus;
 };
 
+export type Product = {
+  id: number;
+  sku?: string;
+  name?: string;
+  price?: number;
+};
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
@@ -79,6 +86,12 @@ async function handleResponse<T>(res: Response): Promise<T> {
     throw new Error(msg);
   }
   return res.json() as Promise<T>;
+}
+
+// Envanter ürünlerini Sales backend üzerinden getir (proxy)
+export async function listProducts(): Promise<Product[]> {
+  const res = await fetch(`${API_BASE}/api/products`, { cache: "no-store" });
+  return handleResponse<Product[]>(res);
 }
 
 // Satış listeleme (ham backend datası)

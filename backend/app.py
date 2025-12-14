@@ -46,6 +46,22 @@ except Exception as e:
 
 # ===== HEALTH CHECK =====
 
+@app.route('/', methods=['GET'])
+def root():
+    """Root endpoint - API info"""
+    return jsonify({
+        'service': 'heptalink-central-backend',
+        'version': '1.0.0',
+        'status': 'running',
+        'endpoints': {
+            'health': '/health',
+            'api_health': '/api/health',
+            'personnel': '/api/personnel',
+            'docs': 'See individual module services'
+        }
+    }), 200
+
+
 @app.route('/health', methods=['GET'])
 def health():
     """Basit health check"""
@@ -119,7 +135,18 @@ if __name__ == '__main__':
     
     # Sistemi başlat
     initialize_system()
+
+    # Entegrasyon bootstrap: modül registry + ilişkiler
+    try:
+        from backend.core.integration_bootstrap import bootstrap_modules
+        bootstrap_modules()
+    except Exception as e:
+        logger.warning(f"⚠️ Integration bootstrap skipped: {e}")
     
     # Uygulamayı çalıştır
     logger.info(f"🚀 Starting Flask server on http://localhost:{PORT}")
-    app.run(host='0.0.0.0', port=PORT, debug=DEBUG)
+    try:
+        app.run(host='0.0.0.0', port=PORT, debug=DEBUG, use_reloader=False, threaded=True)
+    except Exception as e:
+        logger.error(f"❌ Flask server failed: {e}", exc_info=True)
+        raise

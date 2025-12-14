@@ -5,10 +5,12 @@ Personnel Module - REST API Endpoints
 
 from flask import Blueprint, request, jsonify
 import logging
+from datetime import datetime
 from .employees import get_employee_service
 from .shifts import get_shift_service
 from .leaves import get_leave_service
 from .shift_presets import get_shift_preset_service
+from backend.core.module_manager import get_module_manager
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,12 @@ employee_service = get_employee_service()
 shift_service = get_shift_service()
 leave_service = get_leave_service()
 preset_service = get_shift_preset_service()
+
+_manager = get_module_manager()
+_personnel = _manager.get_module_by_name('personnel') if _manager else None
+_accounting = _manager.get_module_by_name('accounting') if _manager else None
+PERSONNEL_MODULE_ID = _personnel['id'] if _personnel else None
+ACCOUNTING_MODULE_ID = _accounting['id'] if _accounting else None
 
 
 # ===== ÇALIŞANLAR =====
@@ -185,6 +193,45 @@ def delete_shift(shift_id: int):
         return jsonify({'success': True, 'message': 'Shift deleted'}), 200
     except Exception as e:
         logger.error(f"❌ Delete shift failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ===== BORDRO =====
+
+
+@personnel_bp.route('/payroll', methods=['POST'])
+def post_payroll():
+    """Bordro yayınla ve accounting'e gider olarak bildir."""
+    try:
+        data = request.get_json() or {}
+        payroll_id = data.get('payrollId') or f"PR-{int(datetime.utcnow().timestamp())}"
+        period = data.get('period') or datetime.utcnow().strftime('%Y-%m')
+        employees = data.get('employees') or []
+
+        total_cost = 0.0
+        for emp in employees:
+            total_cost += float(emp.get('employerCost') or emp.get('gross') or 0)
+
+        if PERSONNEL_MODULE_ID:
+            try:
+                _manager.publish_event(
+                    source_module_id=PERSONNEL_MODULE_ID,
+                    event_type='personnel.payroll_posted',
+                    event_data={
+                        'payrollId': payroll_id,
+                        'period': period,
+                        'employees': employees,
+                        'totalCost': total_cost,
+                        'postedAt': datetime.utcnow().isoformat(),
+                    },
+                    target_module_id=ACCOUNTING_MODULE_ID,
+                )
+            except Exception as exc:
+                logger.warning(f"Payroll event publish failed: {exc}")
+
+        return jsonify({'success': True, 'data': {'payrollId': payroll_id, 'totalCost': total_cost}}), 201
+    except Exception as e:
+        logger.error(f"❌ Payroll post failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
 

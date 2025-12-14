@@ -8,10 +8,17 @@ import os
 import sys
 import subprocess
 from pathlib import Path
+from dotenv import load_dotenv
 
+# Load .env file
 ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")
+load_dotenv(ROOT / ".env.local", override=True)
+
 FLASK_ENTRY = ROOT / "backend" / "app.py"
 ACCOUNTING_DIR = ROOT / "src" / "app" / "accounting" / "backend"
+ADMIN_API_DIR = ROOT / "admin-api"
+PROCUREMENT_DIR = ROOT / "src" / "app" / "procurement" / "backend"
 
 FLASK_PORT = os.getenv("FLASK_PORT", "5000")
 ACCOUNTING_PORT = os.getenv("ACCOUNTING_PORT", "5001")
@@ -28,6 +35,10 @@ MAINTENANCE_PORT = os.getenv("MAINTENANCE_PORT", "5005")
 ENABLE_MAINTENANCE = os.getenv("ENABLE_MAINTENANCE", "false").lower() in {"1", "true", "yes"}
 AUTH_PORT = os.getenv("AUTH_PORT", "5006")
 ENABLE_AUTH = os.getenv("ENABLE_AUTH", "false").lower() in {"1", "true", "yes"}
+PROCUREMENT_PORT = os.getenv("PROCUREMENT_PORT", "5007")
+ENABLE_PROCUREMENT = os.getenv("ENABLE_PROCUREMENT", "false").lower() in {"1", "true", "yes"}
+PROJECTS_PORT = os.getenv("PROJECTS_PORT", "5008")
+ENABLE_PROJECTS = os.getenv("ENABLE_PROJECTS", "false").lower() in {"1", "true", "yes"}
 
 # Ortak ortam
 env = os.environ.copy()
@@ -132,6 +143,25 @@ try:
     else:
         print("[quality] skipped (ENABLE_QUALITY=false)")
 
+    if ENABLE_PROJECTS:
+        spawn(
+            "projects",
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "main:app",
+                "--reload",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                PROJECTS_PORT,
+            ],
+            ROOT / "src" / "app" / "projects" / "backend",
+        )
+    else:
+        print("[projects] skipped (ENABLE_PROJECTS=false)")
+
     if ENABLE_MAINTENANCE:
         spawn(
             "maintenance",
@@ -158,17 +188,36 @@ try:
                 sys.executable,
                 "-m",
                 "uvicorn",
-                "main:app",
+                "app.main:app",
                 "--reload",
                 "--host",
                 "0.0.0.0",
                 "--port",
                 AUTH_PORT,
             ],
-            ROOT / "src" / "app" / "auth" / "backend",
+            ADMIN_API_DIR,
         )
     else:
         print("[auth] skipped (ENABLE_AUTH=false)")
+
+    if ENABLE_PROCUREMENT:
+        spawn(
+            "procurement",
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "main:app",
+                "--reload",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                PROCUREMENT_PORT,
+            ],
+            PROCUREMENT_DIR,
+        )
+    else:
+        print("[procurement] skipped (ENABLE_PROCUREMENT=false)")
 
     print("\nTüm backendler başladı. Durdurmak için Ctrl+C.")
     print(f"- Flask base: http://127.0.0.1:{FLASK_PORT}")
@@ -184,12 +233,24 @@ try:
         print(f"- Maintenance base: http://127.0.0.1:{MAINTENANCE_PORT}")
     if ENABLE_AUTH:
         print(f"- Auth base: http://127.0.0.1:{AUTH_PORT}")
+    if ENABLE_PROCUREMENT:
+        print(f"- Procurement base: http://127.0.0.1:{PROCUREMENT_PORT}")
 
-    # Ana süreci beklet
-    for p in processes:
-        p.wait()
-except KeyboardInterrupt:
-    print("\nKapatılıyor...")
+    # Ana süreci beklet - wait for all processes until interrupted
+    import time
+    try:
+        while True:
+            # Check if any process has crashed
+            for p in processes:
+                if p.poll() is not None:
+                    print(f"\n[ERROR] Process {p.pid} exited with code {p.returncode}")
+                    raise RuntimeError(f"Process {p.pid} exited unexpectedly")
+            time.sleep(1)
+    except (KeyboardInterrupt, RuntimeError) as e:
+        if isinstance(e, KeyboardInterrupt):
+            print("\nKapatılıyor...")
+        else:
+            print(f"\nBir hata oluştu: {e}")
 finally:
     for p in processes:
         if p.poll() is None:

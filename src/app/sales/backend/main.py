@@ -1,23 +1,84 @@
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from backend.core.module_manager import get_module_manager
 from database import Base, engine, get_db
 import models
+import logging
 from io import BytesIO
 from fastapi.responses import StreamingResponse
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
+import os
+import json
+from urllib.request import urlopen, Request
+from urllib.error import URLError, HTTPError
 
 
 
 # --------- FastAPI app + CORS ---------
 
 app = FastAPI(title="Sales Module API")
+
+# Module metadata for event publishing
+_manager = get_module_manager()
+_sales = _manager.get_module_by_name("sales") if _manager else None
+_accounting = _manager.get_module_by_name("accounting") if _manager else None
+SALES_MODULE_ID: Optional[int] = _sales["id"] if _sales else None
+ACCOUNTING_MODULE_ID: Optional[int] = _accounting["id"] if _accounting else None
+logger = logging.getLogger(__name__)
+
+# Inventory service base URL (configurable via env)
+INVENTORY_URL = os.getenv("INVENTORY_URL", "http://127.0.0.1:5002")
+
+
+@app.get("/")
+def root():
+    """Root endpoint - Sales API info"""
+    return {
+        "service": "sales-backend",
+        "version": "1.0.0",
+        "status": "running",
+        "endpoints": {
+            "sales": "/api/sales",
+            "invoices": "/api/invoices",
+            "products": "/api/products",
+            "docs": "/docs"
+        }
+    }
+
+
+def _fetch_inventory_products() -> list:
+    """Fetch products from Inventory service."""
+    url = f"{INVENTORY_URL}/inventory/products"
+    try:
+        req = Request(url, headers={"Accept": "application/json"})
+        with urlopen(req, timeout=5) as resp:
+            data = resp.read().decode("utf-8")
+            return json.loads(data)
+    except HTTPError as e:
+        logger.error("Inventory HTTP error %s: %s", e.code, e.reason)
+        raise HTTPException(status_code=502, detail=f"Inventory error: {e.code}")
+    except URLError as e:
+        logger.error("Inventory URL error: %s", e.reason)
+        raise HTTPException(status_code=502, detail="Inventory service unreachable")
+    except Exception as e:
+        logger.error("Inventory fetch failed: %s", e)
+        raise HTTPException(status_code=500, detail="Inventory fetch failed")
+
+
+@app.get("/api/products")
+def list_products():
+    """Proxy endpoint: returns products from Inventory module."""
+    products = _fetch_inventory_products()
+    # Optional: map fields if needed
+    return products
+
 
 @app.get("/api/sales/{sale_id}/invoice")
 def download_invoice(sale_id: int, db: Session = Depends(get_db)):
@@ -201,6 +262,27 @@ def refund_sale(sale_id: int, db: Session = Depends(get_db)):
 
     db.commit()
     db.refresh(sale)
+    
+    # Publish refund event to accounting (negative transaction)
+    try:
+        if SALES_MODULE_ID:
+            now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+            _manager.publish_event(
+                source_module_id=SALES_MODULE_ID,
+                event_type="sales.invoice_refunded",
+                event_data={
+                    "saleId": sale.id,
+                    "saleCode": sale.sale_code,
+                    "total": -float(sale.total_amount),  # Negative for refund
+                    "currency": "TRY",
+                    "refundedAt": now_str,
+                },
+                target_module_id=ACCOUNTING_MODULE_ID,
+            )
+        else:
+            logger.warning("Sales module id missing; refund event not published")
+    except Exception as exc:
+        logger.warning("Event publish failed (sales.invoice_refunded): %s", exc)
 
     return sale
 
@@ -280,6 +362,38 @@ def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db)):
 
     db.commit()
     db.refresh(sale)
+
+    # Publish event to accounting (best-effort, non-blocking)
+    try:
+        if SALES_MODULE_ID:
+            _manager.publish_event(
+                source_module_id=SALES_MODULE_ID,
+                event_type="sales.invoice_created",
+                event_data={
+                    "invoiceId": invoice.id,
+                    "invoiceCode": invoice.invoice_code,
+                    "saleId": sale.id,
+                    "saleCode": sale.sale_code,
+                    "customerId": None,
+                    "total": float(sale.total_amount),
+                    "currency": "TRY",
+                    "issuedAt": now_str,
+                    "lines": [
+                        {
+                            "sku": str(item.product_id),
+                            "qty": item.quantity,
+                            "unitPrice": item.unit_price,
+                            "lineTotal": item.quantity * item.unit_price,
+                        }
+                        for item in payload.items
+                    ],
+                },
+                target_module_id=ACCOUNTING_MODULE_ID,
+            )
+        else:
+            logger.warning("Sales module id missing; event not published")
+    except Exception as exc:
+        logger.warning("Event publish failed (sales.invoice_created): %s", exc)
 
     return CreateSaleResponse(
         sale_id=sale.id,

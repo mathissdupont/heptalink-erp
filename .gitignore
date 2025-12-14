@@ -17,8 +17,12 @@
 /.next/
 /out/
 
+
 # production
 /build
+/.nuxt/
+/dist/
+
 
 # misc
 .DS_Store
@@ -33,14 +37,40 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
+
 # vercel
 .vercel
+# local env files
+.env.local
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
 
+
 # database files
 *.db
 *.db-shm
 *.db-wal
+# IDEs and editors
+.vscode/
+
+
+#python __pycache__/ 
+**/__pycache__/
+*__pycache__
+*.py[cod]   
+*$py.class
+__pycache__
+# distribution / packaging
+build/
+dist/
+eggs/
+parts/
+var/
+sdist/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg

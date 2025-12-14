@@ -80,7 +80,7 @@ export default function InventoryPage() {
         setLoading(true);
         setError(null);
 
-        const res = await fetch("http://localhost:8000/inventory/products");
+        const res = await fetch("http://localhost:5002/inventory/products");
         if (!res.ok) {
           throw new Error(`API hata: ${res.status}`);
         }

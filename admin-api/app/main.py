@@ -13,7 +13,8 @@ app = FastAPI(
 )
 
 origins = [
-    "http://localhost:3000"
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
 ]
 
 app.add_middleware(
@@ -28,6 +29,22 @@ app.add_middleware(
 @app.on_event("startup")
 def on_startup():
     Base.metadata.create_all(bind=engine)
+
+
+@app.get("/")
+def root():
+    """Root endpoint - Auth/Admin API info"""
+    return {
+        "service": "auth-backend",
+        "version": "0.1.0",
+        "status": "running",
+        "endpoints": {
+            "register": "/api/auth/register",
+            "login": "/api/auth/login",
+            "me": "/api/auth/me",
+            "docs": "/docs"
+        }
+    }
 
 
 app.include_router(api_router)

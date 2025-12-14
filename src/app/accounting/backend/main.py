@@ -2,11 +2,16 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+import logging
+import asyncio
 
 # BURASI ÖNEMLİ: BAŞINDA NOKTA YOK
-from database import Base, engine
+from database import Base, engine, get_db
 import models
-from routers import transactions, invoices
+from routers import transactions, invoices, events
+from event_consumer import EventConsumer
+
+logger = logging.getLogger(__name__)
 
 # DB tablolarını oluştur
 Base.metadata.create_all(bind=engine)
@@ -32,6 +37,33 @@ app.add_middleware(
 # Router'ları bağla
 app.include_router(transactions.router)
 app.include_router(invoices.router)
+app.include_router(events.router)
+
+
+# Setup automatic event consumption
+async def consume_events_bg():
+    """Background event consumption wrapper."""
+    db = next(get_db())
+    try:
+        from routers.events import consume_events
+        return consume_events(db)
+    finally:
+        db.close()
+
+
+_event_consumer = EventConsumer(consume_events_bg, interval=5)
+
+
+@app.on_event("startup")
+async def startup():
+    """Start background event consumer."""
+    await _event_consumer.start()
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    """Stop background event consumer."""
+    await _event_consumer.stop()
 
 
 @app.get("/")

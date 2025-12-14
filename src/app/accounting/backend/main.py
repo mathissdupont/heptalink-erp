@@ -8,7 +8,7 @@ import asyncio
 # BURASI ÖNEMLİ: BAŞINDA NOKTA YOK
 from database import Base, engine, get_db
 import models
-from routers import transactions, invoices, events
+from routers import transactions, invoices, events, payroll_import
 from event_consumer import EventConsumer
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,7 @@ app.add_middleware(
 app.include_router(transactions.router)
 app.include_router(invoices.router)
 app.include_router(events.router)
+app.include_router(payroll_import.router)
 
 
 # Setup automatic event consumption

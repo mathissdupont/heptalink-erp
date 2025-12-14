@@ -79,7 +79,7 @@ type Shift = {
 type ShiftPeriod = 'morning' | 'evening' | 'night';
 
 export default function PersonnelPage() {
-  const API_BASE = process.env.NEXT_PUBLIC_API_BASE || 'http://127.0.0.1:5000';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   const [activeTab, setActiveTab] = useState<'list' | 'shifts' | 'leaves'>('list');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);

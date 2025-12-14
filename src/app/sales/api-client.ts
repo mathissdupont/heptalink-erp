@@ -1,7 +1,6 @@
 // src/app/sales/api-client.ts
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_SALES_API_URL ?? "http://127.0.0.1:5003";
+const API_BASE = process.env.NEXT_PUBLIC_SALES_API_URL ?? "/api/sales";
 
 export type SaleStatus = "Tamamlandı" | "İade Edildi" | "İptal";
 

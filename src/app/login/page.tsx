@@ -12,8 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_ADMIN_API_URL ?? "http://127.0.0.1:5000";
+const API_URL = process.env.NEXT_PUBLIC_ADMIN_API_URL ?? "/api";
 
 export default function LoginPage() {
   const router = useRouter();

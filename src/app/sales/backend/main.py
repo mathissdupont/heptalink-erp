@@ -34,7 +34,8 @@ ACCOUNTING_MODULE_ID: Optional[int] = _accounting["id"] if _accounting else None
 logger = logging.getLogger(__name__)
 
 # Inventory service base URL (configurable via env)
-INVENTORY_URL = os.getenv("INVENTORY_URL", "http://127.0.0.1:5002")
+# Default points to Next.js proxy so calls stay within the boundary.
+INVENTORY_URL = os.getenv("INVENTORY_SERVICE_URL", "http://127.0.0.1:3000/api/inventory")
 
 
 @app.get("/")
@@ -55,7 +56,7 @@ def root():
 
 def _fetch_inventory_products() -> list:
     """Fetch products from Inventory service."""
-    url = f"{INVENTORY_URL}/inventory/products"
+    url = f"{INVENTORY_URL.rstrip('/')}/products"
     try:
         req = Request(url, headers={"Accept": "application/json"})
         with urlopen(req, timeout=5) as resp:
@@ -63,13 +64,13 @@ def _fetch_inventory_products() -> list:
             return json.loads(data)
     except HTTPError as e:
         logger.error("Inventory HTTP error %s: %s", e.code, e.reason)
-        raise HTTPException(status_code=502, detail=f"Inventory error: {e.code}")
+        raise HTTPException(status_code=502, detail="Inventory service unavailable")
     except URLError as e:
         logger.error("Inventory URL error: %s", e.reason)
-        raise HTTPException(status_code=502, detail="Inventory service unreachable")
+        raise HTTPException(status_code=502, detail="Inventory service unavailable")
     except Exception as e:
         logger.error("Inventory fetch failed: %s", e)
-        raise HTTPException(status_code=500, detail="Inventory fetch failed")
+        raise HTTPException(status_code=502, detail="Inventory service unavailable")
 
 
 @app.get("/api/products")

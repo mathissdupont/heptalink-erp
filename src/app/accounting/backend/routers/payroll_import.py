@@ -4,6 +4,7 @@ import os
 from typing import List
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
+import calendar
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -14,7 +15,7 @@ import models
 router = APIRouter(prefix="/import", tags=["imports"])
 
 PERSONNEL_BASE = os.getenv(
-    "PERSONNEL_SERVICE_URL", "http://127.0.0.1:3000/api/personnel"
+    "PERSONNEL_SERVICE_URL", "http://127.0.0.1:5000/api/personnel"
 )
 
 
@@ -54,8 +55,8 @@ def import_payroll(
     skipped = 0
     for emp in employees:
         full_name = " ".join(
-            [emp.get("firstName", "").strip(), emp.get("lastName", "").strip()]
-        ).strip() or "Unknown"
+            filter(None, [emp.get("firstName", "").strip(), emp.get("lastName", "").strip()])
+        ) or "Unknown"
         salary = emp.get("salary")
         if salary is None:
             skipped += 1
@@ -76,8 +77,11 @@ def import_payroll(
             skipped += 1
             continue
 
+        year, month_num = map(int, month.split("-"))
+        last_day = calendar.monthrange(year, month_num)[1]
+
         txn = models.Transaction(
-            date=f"{month}-01",
+            date=f"{month}-{last_day:02d}",
             type="Gider",
             category="Personel Maaşı",
             desc=marker_desc,

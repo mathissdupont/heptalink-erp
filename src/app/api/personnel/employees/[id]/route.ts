@@ -32,10 +32,10 @@ export async function GET(
       success: true,
       data: employee,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('GET /api/personnel/employees/[id] error:', error);
     return NextResponse.json(
-      { success: false, message: 'Çalışan getirilemedi.' },
+      { success: false, message: error?.message || 'Çalışan getirilemedi.' },
       { status: 500 }
     );
   }
@@ -129,7 +129,7 @@ export async function DELETE(
     console.error('DELETE /api/personnel/employees/[id] error:', error);
     
     return NextResponse.json(
-      { success: false, message: 'Çalışan silinemedi.' },
+      { success: false, message: error?.message || 'Çalışan silinemedi.' },
       { status: 500 }
     );
   }

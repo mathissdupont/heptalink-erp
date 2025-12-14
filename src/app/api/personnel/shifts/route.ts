@@ -10,7 +10,12 @@ export async function GET(req: Request) {
     const date = searchParams.get('date');
 
     const filters: any = {};
-    if (employeeId) filters.employeeId = parseInt(employeeId);
+    if (employeeId) {
+      const empId = parseInt(employeeId);
+      if (!isNaN(empId)) {
+        filters.employeeId = empId;
+      }
+    }
     if (date) filters.date = date;
 
     const shifts = shiftDB.getAll(filters);
@@ -20,10 +25,10 @@ export async function GET(req: Request) {
       data: shifts,
       count: shifts.length,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('GET /api/personnel/shifts error:', error);
     return NextResponse.json(
-      { success: false, message: 'Vardiyalar getirilemedi.' },
+      { success: false, message: error?.message || 'Vardiyalar getirilemedi.' },
       { status: 500 }
     );
   }
@@ -41,10 +46,18 @@ export async function POST(req: Request) {
       );
     }
 
+    const employeeId = parseInt(body.employeeId);
+    if (isNaN(employeeId)) {
+      return NextResponse.json(
+        { success: false, message: 'Geçersiz Çalışan ID.' },
+        { status: 400 }
+      );
+    }
+
     let newShift;
     try {
       newShift = shiftDB.create({
-        employeeId: parseInt(body.employeeId),
+        employeeId: employeeId,
         date: body.date,
         startTime: body.startTime,
         endTime: body.endTime,
@@ -66,10 +79,10 @@ export async function POST(req: Request) {
       data: newShift,
       message: 'Vardiya başarıyla oluşturuldu.',
     }, { status: 201 });
-  } catch (error) {
+  } catch (error: any) {
     console.error('POST /api/personnel/shifts error:', error);
     return NextResponse.json(
-      { success: false, message: 'Vardiya oluşturulamadı.' },
+      { success: false, message: error?.message || 'Vardiya oluşturulamadı.' },
       { status: 500 }
     );
   }
@@ -88,16 +101,24 @@ export async function DELETE(req: Request) {
       );
     }
 
-    shiftDB.delete(parseInt(id));
+    const shiftId = parseInt(id);
+    if (isNaN(shiftId)) {
+      return NextResponse.json(
+        { success: false, message: 'Geçersiz Vardiya ID.' },
+        { status: 400 }
+      );
+    }
+
+    shiftDB.delete(shiftId);
 
     return NextResponse.json({
       success: true,
       message: 'Vardiya başarıyla silindi.',
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('DELETE /api/personnel/shifts error:', error);
     return NextResponse.json(
-      { success: false, message: 'Vardiya silinemedi.' },
+      { success: false, message: error?.message || 'Vardiya silinemedi.' },
       { status: 500 }
     );
   }

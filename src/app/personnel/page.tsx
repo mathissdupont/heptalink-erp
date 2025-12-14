@@ -128,7 +128,8 @@ export default function PersonnelPage() {
   const fetchStats = async () => {
     try {
       const res = await fetch('/api/personnel/stats');
-      const data = await res.json();
+      const response = await res.json();
+      const data = response.data || response;
       setStats(data);
     } catch (error) {
       console.error('Stats fetch error:', error);

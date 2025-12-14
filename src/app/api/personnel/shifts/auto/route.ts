@@ -42,7 +42,15 @@ export async function POST(req: Request) {
       );
     }
 
-    const preset = shiftPresetDB.getById(parseInt(presetId));
+    const presetIdInt = parseInt(presetId);
+    if (isNaN(presetIdInt)) {
+      return NextResponse.json(
+        { success: false, message: 'Geçersiz Preset ID.' },
+        { status: 400 }
+      );
+    }
+
+    const preset = shiftPresetDB.getById(presetIdInt);
     if (!preset) {
       return NextResponse.json(
         { success: false, message: 'Preset bulunamadı.' },
@@ -62,10 +70,10 @@ export async function POST(req: Request) {
     const result = shiftDB.autoPlan(employees, dateList, { startTime: preset.startTime, endTime: preset.endTime, name: preset.name });
 
     return NextResponse.json({ success: true, data: result });
-  } catch (error) {
+  } catch (error: any) {
     console.error('POST /api/personnel/shifts/auto error:', error);
     return NextResponse.json(
-      { success: false, message: 'Otomatik vardiya oluşturulamadı.' },
+      { success: false, message: error?.message || 'Otomatik vardiya oluşturulamadı.' },
       { status: 500 }
     );
   }

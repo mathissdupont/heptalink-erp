@@ -10,7 +10,12 @@ export async function GET(req: Request) {
     const status = searchParams.get('status') as LeaveStatus | null;
 
     const filters: any = {};
-    if (employeeId) filters.employeeId = parseInt(employeeId);
+    if (employeeId) {
+      const empId = parseInt(employeeId);
+      if (!isNaN(empId)) {
+        filters.employeeId = empId;
+      }
+    }
     if (status) filters.status = status;
 
     const leaves = leaveDB.getAll(filters);
@@ -20,10 +25,10 @@ export async function GET(req: Request) {
       data: leaves,
       count: leaves.length,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('GET /api/personnel/leaves error:', error);
     return NextResponse.json(
-      { success: false, message: 'İzinler getirilemedi.' },
+      { success: false, message: error?.message || 'İzinler getirilemedi.' },
       { status: 500 }
     );
   }
@@ -41,8 +46,16 @@ export async function POST(req: Request) {
       );
     }
 
+    const employeeId = parseInt(body.employeeId);
+    if (isNaN(employeeId)) {
+      return NextResponse.json(
+        { success: false, message: 'Geçersiz Çalışan ID.' },
+        { status: 400 }
+      );
+    }
+
     const newLeave = leaveDB.create({
-      employeeId: parseInt(body.employeeId),
+      employeeId: employeeId,
       startDate: body.startDate,
       endDate: body.endDate,
       type: body.type as LeaveType,
@@ -54,10 +67,10 @@ export async function POST(req: Request) {
       data: newLeave,
       message: 'İzin talebi başarıyla oluşturuldu.',
     }, { status: 201 });
-  } catch (error) {
+  } catch (error: any) {
     console.error('POST /api/personnel/leaves error:', error);
     return NextResponse.json(
-      { success: false, message: 'İzin talebi oluşturulamadı.' },
+      { success: false, message: error?.message || 'İzin talebi oluşturulamadı.' },
       { status: 500 }
     );
   }
@@ -75,8 +88,16 @@ export async function PUT(req: Request) {
       );
     }
 
+    const id = parseInt(body.id);
+    if (isNaN(id)) {
+      return NextResponse.json(
+        { success: false, message: 'Geçersiz İzin ID.' },
+        { status: 400 }
+      );
+    }
+
     const updatedLeave = leaveDB.updateStatus(
-      parseInt(body.id),
+      id,
       body.status as LeaveStatus,
       body.approvedBy
     );
@@ -86,10 +107,10 @@ export async function PUT(req: Request) {
       data: updatedLeave,
       message: 'İzin durumu güncellendi.',
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('PUT /api/personnel/leaves error:', error);
     return NextResponse.json(
-      { success: false, message: 'İzin güncellenemedi.' },
+      { success: false, message: error?.message || 'İzin güncellenemedi.' },
       { status: 500 }
     );
   }
@@ -108,16 +129,24 @@ export async function DELETE(req: Request) {
       );
     }
 
-    leaveDB.delete(parseInt(id));
+    const leaveId = parseInt(id);
+    if (isNaN(leaveId)) {
+      return NextResponse.json(
+        { success: false, message: 'Geçersiz İzin ID.' },
+        { status: 400 }
+      );
+    }
+
+    leaveDB.delete(leaveId);
 
     return NextResponse.json({
       success: true,
       message: 'İzin başarıyla silindi.',
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('DELETE /api/personnel/leaves error:', error);
     return NextResponse.json(
-      { success: false, message: 'İzin silinemedi.' },
+      { success: false, message: error?.message || 'İzin silinemedi.' },
       { status: 500 }
     );
   }

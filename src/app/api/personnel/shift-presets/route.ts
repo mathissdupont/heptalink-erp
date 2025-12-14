@@ -14,10 +14,10 @@ export async function GET(req: Request) {
       data: presets,
       count: presets.length,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('GET /api/personnel/shift-presets error:', error);
     return NextResponse.json(
-      { success: false, message: 'Vardiya şablonları getirilemedi.' },
+      { success: false, message: error?.message || 'Vardiya şablonları getirilemedi.' },
       { status: 500 }
     );
   }
@@ -77,7 +77,15 @@ export async function PUT(req: Request) {
       );
     }
 
-    const updatedPreset = shiftPresetDB.update(body.id, {
+    const id = parseInt(body.id);
+    if (isNaN(id)) {
+      return NextResponse.json(
+        { success: false, message: 'Geçersiz Preset ID.' },
+        { status: 400 }
+      );
+    }
+
+    const updatedPreset = shiftPresetDB.update(id, {
       name: body.name,
       startTime: body.startTime,
       endTime: body.endTime,
@@ -90,10 +98,10 @@ export async function PUT(req: Request) {
       data: updatedPreset,
       message: 'Vardiya şablonu güncellendi.',
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('PUT /api/personnel/shift-presets error:', error);
     return NextResponse.json(
-      { success: false, message: 'Vardiya şablonu güncellenemedi.' },
+      { success: false, message: error?.message || 'Vardiya şablonu güncellenemedi.' },
       { status: 500 }
     );
   }
@@ -112,16 +120,24 @@ export async function DELETE(req: Request) {
       );
     }
 
-    shiftPresetDB.delete(parseInt(id));
+    const presetId = parseInt(id);
+    if (isNaN(presetId)) {
+      return NextResponse.json(
+        { success: false, message: 'Geçersiz Preset ID.' },
+        { status: 400 }
+      );
+    }
+
+    shiftPresetDB.delete(presetId);
 
     return NextResponse.json({
       success: true,
       message: 'Vardiya şablonu başarıyla silindi.',
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('DELETE /api/personnel/shift-presets error:', error);
     return NextResponse.json(
-      { success: false, message: 'Vardiya şablonu silinemedi.' },
+      { success: false, message: error?.message || 'Vardiya şablonu silinemedi.' },
       { status: 500 }
     );
   }

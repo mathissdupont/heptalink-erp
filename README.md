@@ -114,42 +114,46 @@ Tarayıcınızda [http://localhost:3000](http://localhost:3000) adresini açın.
 
 ## 📦 Modüller
 
-### 1. 👥 Personnel (Personel Yönetimi)
+### 1. 👥 Personnel (Personel Yönetimi) ⭐ FULLY FUNCTIONAL
 **Dosya:** `src/app/personnel/page.tsx`
+**Backend:** `src/app/personnel/backend/`
+**Database:** SQLite with better-sqlite3
 
 #### Özellikler:
-- ✅ Personel listesi (CRUD)
-- ✅ Vardiya planı (haftalık çizelge)
-- ✅ İzin yönetimi (talep, onay, red)
-- ✅ KPI kartları (personel sayısı, vardiya, maaş yükü)
+- ✅ Personel CRUD (Ekle, Düzenle, Sil)
+- ✅ Vardiya planı (otomatik ve manuel)
+- ✅ İzin yönetimi (talep, onay, red, iptal)
+- ✅ Vardiya presetleri (şablon yönetimi)
+- ✅ Otomatik vardiya planlama (date range)
+- ✅ Çakışma kontrolü (overlap detection)
+- ✅ İzin durumu ↔ Çalışan durumu sync
+- ✅ İstatistikler widget
+- ✅ RESTful API (GET, POST, PUT, DELETE)
+- ✅ Responsive tasarım
 
-#### Kullanım:
-```typescript
-// State yapısı
-type Employee = {
-  id: number;
-  name: string;
-  dept: string;
-  role: string;
-  phone: string;
-  email: string;
-  salary: string;
-  status: 'Aktif' | 'İzinli' | 'Pasif';
-  type: string;
-  hireDate: string;
-};
+#### Backend Services:
+- `employees.ts` - CRUD, stats, filtering
+- `shifts.ts` - CRUD, overlap detection, auto-plan
+- `leaves.ts` - CRUD, status sync with employees
+- `shiftPresets.ts` - CRUD, active toggle
+- `connection.ts` - DB singleton, WAL mode
+- `database.ts` - Schema, enums, interfaces
 
-// Personel ekleme
-const handleAddEmployee = (formData) => {
-  const newEmp = { id: Date.now(), ...formData, status: 'Aktif' };
-  setEmployees([...employees, newEmp]);
-};
-```
+#### API Endpoints:
+- `GET|POST /api/personnel/employees`
+- `GET|PUT|DELETE /api/personnel/employees/[id]`
+- `GET|POST|DELETE /api/personnel/shifts`
+- `POST /api/personnel/shifts/auto`
+- `GET|POST|PUT|DELETE /api/personnel/leaves`
+- `GET|POST|PUT|DELETE /api/personnel/shift-presets`
+- `GET /api/personnel/stats`
 
 #### Tab'lar:
-1. **Personel Listesi** - Tüm çalışanları görüntüle
-2. **Vardiya Planı** - Haftalık vardiya çizelgesi
-3. **İzinler** - İzin talepleri ve onay sistemi
+1. **Personel Listesi** - Tüm çalışanları görüntüle (search, filter)
+2. **Vardiya Planı** - Otomatik/manuel vardiya planlama
+3. **İzinler** - İzin talepleri yönetimi
+
+**📖 Detaylı dokümantasyon:** [PERSONNEL_DOCS.md](./PERSONNEL_DOCS.md)
 
 ---
 

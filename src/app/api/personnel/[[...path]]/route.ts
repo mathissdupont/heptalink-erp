@@ -11,7 +11,6 @@ export async function GET(
   const resolved = await params;
   return proxyToService(request, resolved.path, {
     baseUrl: PERSONNEL_BASE,
-    prefix: "api/personnel",
   });
 }
 

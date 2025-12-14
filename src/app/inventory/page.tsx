@@ -80,7 +80,7 @@ export default function InventoryPage() {
         setLoading(true);
         setError(null);
 
-        const res = await fetch("http://localhost:5002/inventory/products");
+        const res = await fetch("/api/inventory/products");
         if (!res.ok) {
           throw new Error(`API hata: ${res.status}`);
         }
@@ -147,7 +147,7 @@ const updateStock = async (id: number, change: number) => {
   }
 
   try {
-    const res = await fetch(`http://localhost:8000/inventory/products/${id}/quantity`, {
+    const res = await fetch(`/api/inventory/products/${id}/quantity`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",

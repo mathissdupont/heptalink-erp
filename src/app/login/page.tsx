@@ -1,37 +1,80 @@
 "use client";
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
-import Link from 'next/link';
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
+import Link from "next/link";
+
+const API_URL =
+  process.env.NEXT_PUBLIC_ADMIN_API_URL ?? "http://localhost:8000";
 
 export default function LoginPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
-    email: '',
-    password: ''
+    email: "",
+    password: "",
   });
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setError('');
+    setError("");
 
-    // Simüle edilmiş giriş işlemi
-    setTimeout(() => {
-      if (formData.email === 'admin@heptalink.com' && formData.password === 'admin123') {
-        // Başarılı giriş
-        router.push('/');
-      } else if (formData.email && formData.password) {
-        // Hatalı şifre simülasyonu (Demo amaçlı her şeyi kabul et ama admin değilse uyarabiliriz veya direkt geçirebiliriz)
-        router.push('/');
-      } else {
-        setError('Lütfen tüm alanları doldurunuz.');
+    try {
+      const res = await fetch("http://localhost:8000/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+        }),
+      });
+
+      if (!res.ok) {
+        if (res.status === 401) {
+          setError("E-posta veya şifre hatalı.");
+        } else if (res.status === 422) {
+          setError("Lütfen geçerli bir e-posta ve şifre giriniz.");
+        } else {
+          setError("Giriş yapılırken bir hata oluştu. Lütfen tekrar deneyin.");
+        }
         setIsLoading(false);
+        return;
       }
-    }, 1000);
+
+      const data = await res.json();
+      // Beklenen response: { access_token, token_type, user }
+      if (!data.access_token) {
+        setError("Sunucudan geçersiz yanıt alındı.");
+        setIsLoading(false);
+        return;
+      }
+
+      // Token ve kullanıcı bilgisini tarayıcıda sakla
+      if (typeof window !== "undefined") {
+        localStorage.setItem("admin_token", data.access_token);
+        localStorage.setItem("admin_user", JSON.stringify(data.user));
+      }
+
+      // Başarılı giriş → admin dashboard'a git
+      router.push("/admin/dashboard");
+    } catch (err) {
+      console.error("Login error:", err);
+      setError("Sunucuya bağlanırken bir hata oluştu.");
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -50,8 +93,12 @@ export default function LoginPage() {
               <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-500 to-indigo-600 shadow-lg mb-4">
                 <span className="text-3xl font-bold text-white">H</span>
               </div>
-              <h1 className="text-3xl font-bold text-white tracking-tight">Heptalink ERP</h1>
-              <p className="text-blue-200 mt-2 text-sm">Kurumsal Yönetim Paneli</p>
+              <h1 className="text-3xl font-bold text-white tracking-tight">
+                Heptalink ERP
+              </h1>
+              <p className="text-blue-200 mt-2 text-sm">
+                Kurumsal Yönetim Paneli
+              </p>
             </div>
 
             {/* Hata Mesajı */}
@@ -65,7 +112,9 @@ export default function LoginPage() {
             <form onSubmit={handleLogin} className="space-y-6">
               {/* Email Input */}
               <div className="space-y-2">
-                <label className="text-sm font-medium text-blue-100 ml-1">E-posta Adresi</label>
+                <label className="text-sm font-medium text-blue-100 ml-1">
+                  E-posta Adresi
+                </label>
                 <div className="relative group">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                     <Mail className="h-5 w-5 text-blue-300 group-focus-within:text-blue-400 transition-colors" />
@@ -76,14 +125,18 @@ export default function LoginPage() {
                     className="w-full bg-slate-800/50 border border-slate-600 text-white placeholder-slate-400 rounded-xl py-3.5 pl-11 pr-4 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                     placeholder="ornek@sirket.com"
                     value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, email: e.target.value })
+                    }
                   />
                 </div>
               </div>
 
               {/* Password Input */}
               <div className="space-y-2">
-                <label className="text-sm font-medium text-blue-100 ml-1">Şifre</label>
+                <label className="text-sm font-medium text-blue-100 ml-1">
+                  Şifre
+                </label>
                 <div className="relative group">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                     <Lock className="h-5 w-5 text-blue-300 group-focus-within:text-blue-400 transition-colors" />
@@ -94,7 +147,9 @@ export default function LoginPage() {
                     className="w-full bg-slate-800/50 border border-slate-600 text-white placeholder-slate-400 rounded-xl py-3.5 pl-11 pr-12 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                     placeholder="••••••••"
                     value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, password: e.target.value })
+                    }
                   />
                   <button
                     type="button"
@@ -114,9 +169,14 @@ export default function LoginPage() {
                     <div className="w-5 h-5 border-2 border-slate-500 rounded bg-slate-800/50 peer-checked:bg-blue-500 peer-checked:border-blue-500 transition-all"></div>
                     <CheckCircle2 className="absolute w-3.5 h-3.5 text-white opacity-0 peer-checked:opacity-100 top-0.5 left-0.5 transition-opacity" />
                   </div>
-                  <span className="text-slate-300 group-hover:text-white transition-colors">Beni Hatırla</span>
+                  <span className="text-slate-300 group-hover:text-white transition-colors">
+                    Beni Hatırla
+                  </span>
                 </label>
-                <a href="#" className="text-blue-400 hover:text-blue-300 transition-colors font-medium">
+                <a
+                  href="#"
+                  className="text-blue-400 hover:text-blue-300 transition-colors font-medium"
+                >
                   Şifremi Unuttum?
                 </a>
               </div>
@@ -137,17 +197,23 @@ export default function LoginPage() {
               </button>
             </form>
           </div>
-          
+
           {/* Footer */}
           <div className="bg-slate-900/50 p-4 text-center border-t border-white/10">
             <p className="text-slate-400 text-sm">
-              Hesabınız yok mu? <a href="#" className="text-blue-400 hover:text-blue-300 font-medium transition-colors">Yönetici ile iletişime geçin</a>
+              Hesabınız yok mu?{" "}
+              <a
+                href="#"
+                className="text-blue-400 hover:text-blue-300 font-medium transition-colors"
+              >
+                Yönetici ile iletişime geçin
+              </a>
             </p>
           </div>
         </div>
-        
+
         <p className="text-center text-slate-500 text-xs mt-6">
-          &copy; 2025 Heptalink Teknoloji A.Ş. Tüm hakları saklıdır.
+          &copy; 2025 Heptalink Heptapus Group Tüm hakları saklıdır.
         </p>
       </div>
     </div>

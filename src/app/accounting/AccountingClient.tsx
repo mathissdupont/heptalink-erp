@@ -116,6 +116,24 @@ export default function AccountingClient() {
   >("table");
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  type UiTxType = "Gelir" | "Gider";
+
+// backend "Income"/"income"/"Expense"/"expense" -> UI "Gelir"/"Gider"
+function toUiType(t: unknown): UiTxType {
+  const s = String(t ?? "").toLowerCase();
+  if (s === "income") return "Gelir";
+  if (s === "expense") return "Gider";
+  // backend zaten Türkçe gönderirse bozmadan geçir
+  if (s === "gelir") return "Gelir";
+  if (s === "gider") return "Gider";
+  // bilinmeyen gelirse default
+  return "Gider";
+}
+
+// UI "Gelir"/"Gider" -> backend "income"/"expense"
+function toBackendType(t: UiTxType): "income" | "expense" {
+  return t === "Gelir" ? "income" : "expense";
+}
 
   const loadTransactions = async () => {
     try {
@@ -125,7 +143,11 @@ export default function AccountingClient() {
       });
       if (!res.ok) throw new Error("GET /api/accounting/transactions failed");
       const data = await res.json();
-      setTransactions(Array.isArray(data) ? data : []);
+      const normalized = Array.isArray(data)
+        ? data.map((tx: Transaction) => ({ ...tx, type: toUiType(tx.type) }))
+        : [];
+      setTransactions(normalized);
+
     } catch (err) {
       console.error("İşlemler yüklenirken hata oluştu:", err);
       setTransactions([]);
@@ -160,7 +182,7 @@ export default function AccountingClient() {
   // Faturalari DB'den çeken helper
   const loadInvoices = async () => {
     try {
-      const res = await fetch(`${API_URL}/invoices`, {
+      const res = await fetch(`${API_URL}/invoices/`, {
         method: "GET",
         cache: "no-store",
       });
@@ -201,7 +223,7 @@ export default function AccountingClient() {
 
     const newTrans = {
       date: new Date().toISOString().split("T")[0],
-      type: formData.type as "Gelir" | "Gider",
+      type: toBackendType(formData.type as UiTxType),
       category: formData.category,
       desc: formData.desc,
       method: formData.method,
@@ -265,7 +287,7 @@ export default function AccountingClient() {
     const payload = {
       // tarihi istersen değiştirme, mevcut tarihi koruyalım
       date: selectedTransaction.date,
-      type: formData.type as "Gelir" | "Gider",
+      type: toBackendType(formData.type as UiTxType),
       category: formData.category,
       desc: formData.desc,
       method: formData.method,
@@ -396,10 +418,11 @@ export default function AccountingClient() {
         quantity: it.quantity,
         unitPrice: it.unitPrice,
       })),
+      isSales: true, // Varsayılan olarak satış faturası
     };
 
     try {
-      const res = await fetch(`${API_URL}/invoices`, {
+      const res = await fetch(`${API_URL}/invoices/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

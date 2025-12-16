@@ -95,6 +95,8 @@ class PersonnelDB:
                     department TEXT NOT NULL,
                     position TEXT NOT NULL,
                     salary REAL NOT NULL,
+                    salaryPaymentDay INTEGER DEFAULT 1,
+                    lastPaymentDate TEXT,
                     startDate TEXT NOT NULL,
                     endDate TEXT,
                     status TEXT NOT NULL DEFAULT 'ACTIVE',

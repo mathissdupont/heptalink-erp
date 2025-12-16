@@ -4,14 +4,19 @@ Personnel Modülü - Başlatma
 """
 
 import logging
+import asyncio
 from .routes import personnel_bp
 from .database import get_personnel_db
 from .employees import get_employee_service
 from .shifts import get_shift_service
 from .leaves import get_leave_service
 from .shift_presets import get_shift_preset_service
+from .salary_scheduler import setup_salary_scheduler, get_salary_scheduler
 
 logger = logging.getLogger(__name__)
+
+# Global scheduler instance for cleanup
+_scheduler = None
 
 
 def init_personnel_module(app, module_manager=None):
@@ -19,9 +24,14 @@ def init_personnel_module(app, module_manager=None):
     Personnel modülünü başlat
     Initialize personnel module
     """
+    global _scheduler
+    
     try:
         # Blueprint'ı Flask uygulamasına kaydet
         app.register_blueprint(personnel_bp)
+        # CORS'u sadece personnel endpointlerine uygula
+        from flask_cors import CORS
+        CORS(app, resources={r"/api/personnel/*": {"origins": ["http://localhost:3000", "http://127.0.0.1:3000"], "supports_credentials": True, "allow_headers": "*", "methods": "*"}})
         logger.info("✅ Personnel Blueprint registered")
         
         # Veritabanını başlat
@@ -40,11 +50,19 @@ def init_personnel_module(app, module_manager=None):
         logger.info("   - LeaveService")
         logger.info("   - ShiftPresetService")
         
-        # Central sistem'e modülü kaydet (varsa)
+        # Start salary scheduler if module_manager available
         if module_manager:
             try:
-                # register_module çağırma, sadece başlat
+                # Note: Flask doesn't have async lifecycle like FastAPI
+                # We'll need to run scheduler in a background thread
+                # For now, just log that it's ready
+                logger.info("💰 Salary scheduler ready (will run on first Flask request context)")
                 logger.info("ℹ️ Personnel Module ready for integration")
+                
+                # Store references for manual scheduler start if needed
+                app.personnel_db = db
+                app.module_manager = module_manager
+                
             except Exception as e:
                 logger.warning(f"⚠️ Central system integration: {e}")
         

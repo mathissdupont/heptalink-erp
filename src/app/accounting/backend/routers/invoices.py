@@ -77,6 +77,7 @@ def create_invoice(
         status="Beklemede",
         notes=payload.notes,
     )
+
     db.add(invoice)
     db.commit()
     db.refresh(invoice)
@@ -95,6 +96,22 @@ def create_invoice(
 
     db.commit()
     db.refresh(invoice)
+
+    # --- MUHASEBE ENTEGRASYONU ---
+    # Fatura tipi: gelir (satış) veya gider (alım) olarak belirle
+    invoice_type = "Income" if payload.isSales else "Expense"
+    category = "Sales" if payload.isSales else "Procurement"
+    desc = f"Fatura: {invoice_no} - {payload.customerName}"
+    db_trans = models.Transaction(
+        date=today_str,
+        type=invoice_type,
+        category=category,
+        desc=desc,
+        method="invoice",
+        amount=total,
+    )
+    db.add(db_trans)
+    db.commit()
 
     return invoice
 

@@ -1,0 +1,113 @@
+version: "3.9"
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: heptalink-backend
+    ports:
+      - "5000:5000"
+      - "5001:5001"
+      - "5002:5002"
+      - "5003:5003"
+      - "5004:5004"
+      - "5005:5005"
+      - "5006:5006"
+      - "5007:5007"
+      - "5008:5008"
+    environment:
+      - FLASK_PORT=5000
+      - ACCOUNTING_PORT=5001
+      - INVENTORY_PORT=5002
+      - SALES_PORT=5003
+      - QUALITY_PORT=5004
+      - MAINTENANCE_PORT=5005
+      - AUTH_PORT=5006
+      - PROCUREMENT_PORT=5007
+      - PROJECTS_PORT=5008
+
+      - ENABLE_ACCOUNTING=true
+      - ENABLE_INVENTORY=true
+      - ENABLE_SALES=true
+      - ENABLE_QUALITY=true
+      - ENABLE_MAINTENANCE=true
+      - ENABLE_AUTH=true
+      - ENABLE_PROCUREMENT=true
+      - ENABLE_PROJECTS=true
+
+      # Backend-to-backend (Docker internal DNS)
+      - INVENTORY_SERVICE_URL=http://backend:5002
+      - ACCOUNTING_SERVICE_URL=http://backend:5001
+      - SALES_SERVICE_URL=http://backend:5003
+
+      - JWT_SECRET=super-secret-jwt-key-change-this-in-production
+    volumes:
+      - ./backend:/app/backend
+      - ./src:/app/src
+      - ./admin-api:/app/admin-api
+      - ./requirements.txt:/app/requirements.txt
+      - backend-data:/app/data
+    networks:
+      - heptalink-network
+    restart: unless-stopped
+    command: python backend/start_all.py
+
+  salary-scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: heptalink-salary-scheduler
+    environment:
+      - PYTHONPATH=/app
+    volumes:
+      - ./backend:/app/backend
+      - ./src:/app/src
+      - ./admin-api:/app/admin-api
+      - ./requirements.txt:/app/requirements.txt
+    depends_on:
+      - backend
+    networks:
+      - heptalink-network
+    restart: unless-stopped
+    command: python src/app/personnel/backend/run_salary_scheduler.py
+
+  frontend:
+    image: node:20-alpine
+    container_name: heptalink-frontend
+    working_dir: /app
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+
+      # These are used by the browser (client-side). MUST be localhost, not backend.
+      - NEXT_PUBLIC_API_BASE=http://localhost:5000
+      - NEXT_PUBLIC_ADMIN_API_URL=http://localhost:5006
+      - NEXT_PUBLIC_ACCOUNTING_API_URL=http://localhost:5001
+      - NEXT_PUBLIC_INVENTORY_API_URL=http://localhost:5002
+      - NEXT_PUBLIC_SALES_API_URL=http://localhost:5003
+      - NEXT_PUBLIC_QUALITY_API_URL=http://localhost:5004
+      - NEXT_PUBLIC_MAINTENANCE_API_URL=http://localhost:5005
+      - NEXT_PUBLIC_AUTH_API_URL=http://localhost:5006
+      - NEXT_PUBLIC_PERSONNEL_API_URL=http://localhost:5000/api/personnel
+      - NEXT_PUBLIC_PROCUREMENT_API_URL=http://localhost:5007
+      - NEXT_PUBLIC_PROJECTS_API_URL=http://localhost:5008
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend
+    networks:
+      - heptalink-network
+    restart: unless-stopped
+    command: sh -c "npm install && npm run dev"
+
+volumes:
+  backend-data:
+    driver: local
+
+networks:
+  heptalink-network:
+    driver: bridge

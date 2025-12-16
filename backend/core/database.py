@@ -33,7 +33,12 @@ class CoreDB:
     def _connect(self):
         """SQLite bağlantısını kur"""
         try:
-            self._connection = sqlite3.connect(str(DB_PATH))
+            # check_same_thread=False: Farklı thread'lerde kullanımı sağla (WAL + timeout ile güvenli)
+            self._connection = sqlite3.connect(
+                str(DB_PATH),
+                check_same_thread=False,
+                timeout=30
+            )
             self._connection.row_factory = sqlite3.Row
             # WAL mode: Concurrent read/write
             self._connection.execute('PRAGMA journal_mode=WAL')

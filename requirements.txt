@@ -1,0 +1,37 @@
+# Consolidated requirements for all backend services
+# Core Web Frameworks
+Flask==3.0.0
+Flask-CORS==4.0.0
+fastapi==0.123.0
+uvicorn[standard]==0.34.0
+python-dotenv==1.0.0
+
+# Database
+sqlalchemy==2.0.36
+alembic==1.14.0
+
+# Authentication & Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==5.0.0
+cryptography==46.0.3
+python-multipart==0.0.20
+
+# Validation
+pydantic==2.10.5
+pydantic-settings==2.7.1
+email-validator==2.3.0
+
+# PDF Generation
+reportlab==4.2.5
+
+# HTTP Client
+httpx==0.28.1
+requests==2.32.3
+
+# Utilities
+python-dateutil==2.9.0
+pytz==2024.2
+
+# Development
+watchfiles==1.0.3

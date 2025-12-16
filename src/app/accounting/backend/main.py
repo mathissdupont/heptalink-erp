@@ -43,13 +43,22 @@ app.include_router(payroll_import.router)
 
 # Setup automatic event consumption
 async def consume_events_bg():
-    """Background event consumption wrapper."""
-    db = next(get_db())
+    """Background event consumption wrapper (async).
+    
+    Runs in async context, so DB session creation is safe and per-event.
+    """
+    db = None
     try:
+        # Create DB session inside async context
+        db = next(get_db())
         from routers.events import consume_events
         return consume_events(db)
+    except Exception as e:
+        logger.error(f"Event consumption error: {e}")
+        return {"processed": 0, "error": str(e)}
     finally:
-        db.close()
+        if db:
+            db.close()
 
 
 _event_consumer = EventConsumer(consume_events_bg, interval=5)

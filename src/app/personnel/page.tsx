@@ -11,6 +11,7 @@ type Employee = {
   phone: string;
   email: string;
   salary: string;
+  salaryPaymentDay: number;
   status: 'Aktif' | 'İzinli' | 'Pasif';
   type: string;
   hireDate: string;
@@ -30,6 +31,7 @@ interface ApiEmployee {
   status: string;
   workType?: string;
   isShiftWorker?: number;
+  salaryPaymentDay?: number; // Backend'den gelmeyebilir, default 1 kullanılacak
 }
 
 interface ApiLeave {
@@ -79,7 +81,11 @@ type Shift = {
 type ShiftPeriod = 'morning' | 'evening' | 'night';
 
 export default function PersonnelPage() {
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
+// Backend Personnel servisi çağrısı
+const RAW = process.env.NEXT_PUBLIC_PERSONNEL_API_URL || 'http://localhost:5000';
+const API_BASE = RAW.endsWith('/api/personnel')
+  ? RAW
+  : `${RAW.replace(/\/$/, '')}/api/personnel`;
   const [activeTab, setActiveTab] = useState<'list' | 'shifts' | 'leaves'>('list');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
@@ -105,10 +111,14 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   // Fetch employees from API
   const fetchEmployees = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/personnel/employees`);
+      const res = await fetch(`${API_BASE}/employees`, {
+        cache: 'no-store',
+        next: { revalidate: 0 }
+      });
       const response = await res.json();
       const data: ApiEmployee[] = response.data || [];
-      setEmployees(data.map((emp) => ({
+      
+      const mappedEmployees = data.map((emp) => ({
         id: emp.id,
         name: `${emp.firstName} ${emp.lastName}`,
         dept: emp.department,
@@ -116,10 +126,13 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
         phone: emp.phone || 'N/A',
         email: emp.email,
         salary: emp.salary.toString(),
+        salaryPaymentDay: emp.salaryPaymentDay || 1,
         status: emp.status === 'ACTIVE' ? 'Aktif' as const : emp.status === 'ON_LEAVE' ? 'İzinli' as const : 'Pasif' as const,
         type: emp.workType || (emp.isShiftWorker ? 'Vardiyalı' : 'Tam Zamanlı'),
         hireDate: emp.startDate.split('T')[0]
-      })));
+      }));
+      
+      setEmployees([...mappedEmployees]);
     } catch (error) {
       console.error('Employees fetch error:', error);
     }
@@ -128,7 +141,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   // Fetch stats from API
   const fetchStats = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/personnel/employees/stats`);
+      const res = await fetch(`${API_BASE}/employees/stats`);
       const response = await res.json();
       const data = response.data || response;
       setStats(data);
@@ -155,7 +168,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   const fetchShifts = async () => {
     try {
       const qs = shiftStartDate && shiftEndDate ? `?startDate=${encodeURIComponent(shiftStartDate)}&endDate=${encodeURIComponent(shiftEndDate)}` : '';
-      const res = await fetch(`${API_BASE}/api/personnel/shifts${qs}`);
+      const res = await fetch(`${API_BASE}/shifts${qs}`);
       const response = await res.json();
       const items: ApiShift[] = response.data || [];
 
@@ -212,7 +225,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   // Fetch leaves from API
   const fetchLeaves = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/personnel/leaves`);
+      const res = await fetch(`${API_BASE}/leaves`);
       const response = await res.json();
       const data: ApiLeave[] = response.data || [];
       setLeaves(data.map((leave) => ({
@@ -233,7 +246,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   // Fetch active shift presets
   const fetchPresets = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/personnel/presets?activeOnly=true`);
+      const res = await fetch(`${API_BASE}/presets?activeOnly=true`);
       const response = await res.json();
       const data = response.data || [];
       setPresets(data);
@@ -246,7 +259,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   const createPreset = async () => {
     if (!newPreset.name) return alert('Şablon adı zorunlu');
     try {
-      const res = await fetch(`${API_BASE}/api/personnel/presets`, {
+      const res = await fetch(`${API_BASE}/presets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newPreset)
@@ -263,7 +276,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
 
   const togglePresetActive = async (presetId: number, currentActive: boolean) => {
     try {
-      const res = await fetch(`${API_BASE}/api/personnel/presets/${presetId}/toggle`, {
+      const res = await fetch(`${API_BASE}/presets/${presetId}/toggle`, {
         method: 'PUT'
       });
       if (!res.ok) {
@@ -279,7 +292,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   const deletePreset = async (presetId: number) => {
     if (!confirm('Bu şablonu silmek istediğinize emin misiniz?')) return;
     try {
-      const res = await fetch(`${API_BASE}/api/personnel/presets/${presetId}`, { method: 'DELETE' });
+      const res = await fetch(`${API_BASE}/presets/${presetId}`, { method: 'DELETE' });
       if (!res.ok) {
         const j = await res.json();
         return alert(j?.message || 'Şablon silinemedi');
@@ -293,7 +306,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   const createManualShift = async () => {
     if (!manualShift.employeeId || !manualShift.date) return alert('Çalışan ve tarih zorunlu');
     try {
-      const res = await fetch(`${API_BASE}/api/personnel/shifts`, {
+      const res = await fetch(`${API_BASE}/shifts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -320,7 +333,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
 
   // --- FORM STATE ---
   const [formData, setFormData] = useState({
-    name: '', dept: '', role: '', phone: '', email: '', salary: '', type: 'Tam Zamanlı', hireDate: ''
+    name: '', dept: '', role: '', phone: '', email: '', salary: '', salaryPaymentDay: 1, type: 'Tam Zamanlı', hireDate: ''
   });
 
   const [leaveForm, setLeaveForm] = useState({
@@ -341,25 +354,29 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
         department: formData.dept,
         position: formData.role,
         salary: parseFloat(formData.salary),
+        salaryPaymentDay: parseInt(formData.salaryPaymentDay.toString()),
         startDate: formData.hireDate,
         status: 'ACTIVE',
         workType: formData.type,
         isShiftWorker: formData.type === 'Vardiyalı'
       };
 
-      const res = await fetch(selectedEmployee ? `${API_BASE}/api/personnel/employees/${selectedEmployee.id}` : `${API_BASE}/api/personnel/employees`, {
+      const url = selectedEmployee ? `${API_BASE}/employees/${selectedEmployee.id}` : `${API_BASE}/employees`;
+      const res = await fetch(url, {
         method: selectedEmployee ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       
       if (res.ok) {
+        const result = await res.json();
         await fetchEmployees();
         await fetchStats();
         handleCloseModal();
       } else {
         const error = await res.json();
-        alert(error.message || 'Personel eklenirken hata oluştu!');
+        const errorMessage = error.error || error.message || 'Personel kaydedilirken hata oluştu!';
+        alert(`⚠️ HATA: ${errorMessage}`);
       }
     } catch (error) {
       console.error('Add employee error:', error);
@@ -370,7 +387,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   const handleDeleteEmployee = async (id: number) => {
     if (confirm('Bu personeli silmek istediğinize emin misiniz?')) {
       try {
-        const res = await fetch(`${API_BASE}/api/personnel/employees/${id}`, { method: 'DELETE' });
+        const res = await fetch(`${API_BASE}/employees/${id}`, { method: 'DELETE' });
         if (res.ok) {
           await fetchEmployees();
           await fetchStats();
@@ -391,6 +408,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
       phone: emp.phone,
       email: emp.email,
       salary: emp.salary,
+      salaryPaymentDay: emp.salaryPaymentDay,
       type: emp.type,
       hireDate: emp.hireDate
     });
@@ -531,7 +549,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
   const handleCloseModal = useCallback(() => {
     setIsModalOpen(false);
     setSelectedEmployee(null);
-    setFormData({ name: '', dept: '', role: '', phone: '', email: '', salary: '', type: 'Tam Zamanlı', hireDate: '' });
+    setFormData({ name: '', dept: '', role: '', phone: '', email: '', salary: '', salaryPaymentDay: 1, type: 'Tam Zamanlı', hireDate: '' });
   }, []);
 
   // Filtered employees based on search query (memoized)
@@ -632,6 +650,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
               <tr>
                 <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Personel Detayı</th>
                 <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">İletişim</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Maaş / Ödeme Günü</th>
                 <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Pozisyon</th>
                 <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">İşe Giriş</th>
                 <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Durum</th>
@@ -657,6 +676,10 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
                         <div className="flex items-center gap-1 text-xs text-gray-600"><Phone size={12}/> {emp.phone}</div>
                         <div className="flex items-center gap-1 text-xs text-gray-500"><Mail size={12}/> {emp.email}</div>
                     </div>
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="text-sm font-mono font-bold text-gray-900">{emp.salary} ₺</div>
+                    <div className="text-xs text-blue-600 font-medium">Ödeme: Her ayın {emp.salaryPaymentDay || 1}.günü</div>
                   </td>
                   <td className="px-6 py-4">
                     <div className="text-sm text-gray-900 font-medium">{emp.dept}</div>
@@ -690,7 +713,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
               ))}
               {filteredEmployees.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
+                  <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
                     <User size={48} className="mx-auto mb-3 text-gray-300" />
                     <p className="font-bold">{searchQuery ? 'Arama sonucu bulunamadı' : 'Henüz personel bulunmuyor'}</p>
                     <p className="text-sm mt-1">{searchQuery ? 'Farklı bir arama terimi deneyin' : 'Yeni personel eklemek için yukarıdaki butonu kullanın'}</p>
@@ -841,7 +864,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
                           setAutoPlanLoading(true);
                           setAutoPlanResult(null);
                           try {
-                            const res = await fetch(`${API_BASE}/api/personnel/shifts/auto-plan`, {
+                            const res = await fetch(`${API_BASE}/shifts/auto-plan`, {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({ presetId: selectedPresetId, startDate: autoPlanStart, endDate: autoPlanEnd, onlyShiftWorkers: true })
@@ -1115,6 +1138,19 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api/personnel';
                     <label className="block text-sm font-bold text-gray-700 mb-1">Maaş (₺)</label>
                     <input type="number" className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none font-mono"
                         value={formData.salary} onChange={e => setFormData({...formData, salary: e.target.value})} />
+                </div>
+                <div>
+                    <label className="block text-sm font-bold text-gray-700 mb-1">Maaş Ödeme Günü (1-31)</label>
+                    <input 
+                        type="number" 
+                        min="1" 
+                        max="31" 
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none font-mono"
+                        placeholder="Örn: 15"
+                        value={String(formData.salaryPaymentDay)} 
+                        onChange={e => setFormData({...formData, salaryPaymentDay: parseInt(e.target.value) || 1})} 
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Her ayın bu günü otomatik maaş ödenir</p>
                 </div>
                 <div>
                     <label className="block text-sm font-bold text-gray-700 mb-1">İşe Giriş Tarihi</label>

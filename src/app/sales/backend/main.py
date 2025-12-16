@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import List, Optional
-
+import httpx
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -20,7 +20,6 @@ from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
 
-
 # --------- FastAPI app + CORS ---------
 
 app = FastAPI(title="Sales Module API")
@@ -35,7 +34,11 @@ logger = logging.getLogger(__name__)
 
 # Inventory service base URL (configurable via env)
 # Default points to Next.js proxy so calls stay within the boundary.
-INVENTORY_URL = os.getenv("INVENTORY_SERVICE_URL", "http://127.0.0.1:3000/api/inventory")
+INVENTORY_URL = os.getenv(
+    "INVENTORY_SERVICE_URL",
+    "http://backend:5002"
+)
+
 
 
 @app.get("/")
@@ -56,7 +59,7 @@ def root():
 
 def _fetch_inventory_products() -> list:
     """Fetch products from Inventory service."""
-    url = f"{INVENTORY_URL.rstrip('/')}/products"
+    url = f"{INVENTORY_URL.rstrip('/')}/inventory/products"
     try:
         req = Request(url, headers={"Accept": "application/json"})
         with urlopen(req, timeout=5) as resp:
@@ -74,11 +77,21 @@ def _fetch_inventory_products() -> list:
 
 
 @app.get("/api/products")
-def list_products():
-    """Proxy endpoint: returns products from Inventory module."""
+def list_products(sellable_only: bool = True):
+    """Proxy endpoint: returns products from Inventory module.
+    
+    sellable_only=true (default): Sadece satılabilir ve stokta olan ürünleri döner (POS için)
+    sellable_only=false: Tüm ürünleri döner
+    """
     products = _fetch_inventory_products()
-    # Optional: map fields if needed
+    
+    if sellable_only:
+        # Filtreleme: sadece satılabilir ve aktif ürünler
+        products = [p for p in products if p.get('is_sellable', True) and p.get('is_active', True) and p.get('quantity', 0) > 0]
+    
     return products
+
+
 
 
 @app.get("/api/sales/{sale_id}/invoice")
@@ -299,15 +312,19 @@ def list_sales(limit: int = 50, db: Session = Depends(get_db)):
 
 
 @app.get("/api/sales/{sale_id}", response_model=SaleDetailOut)
-def get_sale_detail(sale_id: int, db: Session = Depends(get_db)):
-    sale = db.query(models.Sale).filter(models.Sale.id == sale_id).first()
+def get_sale_detail(sale_id: str, db: Session = Depends(get_db)):
+    # Eğer sale_id tamamen rakamsa id ile, değilse sale_code ile arama yap
+    if sale_id.isdigit():
+        sale = db.query(models.Sale).filter(models.Sale.id == int(sale_id)).first()
+    else:
+        sale = db.query(models.Sale).filter(models.Sale.sale_code == sale_id).first()
     if not sale:
         raise HTTPException(status_code=404, detail="Satış bulunamadı")
     return sale
 
 
 @app.post("/api/sales", response_model=CreateSaleResponse)
-def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db)):
+async def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db)):
     if not payload.items:
         raise HTTPException(status_code=400, detail="Sepet boş")
 
@@ -333,23 +350,25 @@ def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db)):
     )
     db.add(sale)
     db.flush()  # sale.id üretildi
-
+    # Inventory stoklarını 1 kez çek
+    inv_products = _fetch_inventory_products()  # GET /inventory/products
+    inv_qty_by_id = {int(p["id"]): int(p.get("quantity", 0)) for p in inv_products}
     # S000123 formatında kod
     sale.sale_code = f"S{sale.id:06d}"
 
-        # Satıştan sonra fatura kaydı oluştur
+    # Satıştan sonra fatura kaydı oluştur
     invoice = models.Invoice(
         invoice_code=f"INV-{sale.id:06d}",
         sale_id=sale.id,
-        date_time=now_str,             # yukarıda zaten now_str üretiyorsun
-        customer="Bireysel Müşteri",   # şimdilik sabit, sonra müşteri sistemine bağlarız
+        date_time=now_str,
+        customer="Bireysel Müşteri",
         amount=total,
         invoice_type="Normal",
         status="Kesildi",
     )
     db.add(invoice)
 
-    # Kalemleri ekle
+    # Kalemleri ekle ve stok düşür
     for item in payload.items:
         line_total = item.quantity * item.unit_price
         si = models.SaleItem(
@@ -361,10 +380,52 @@ def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db)):
         )
         db.add(si)
 
+        # Inventory'den stok düşür (liste üzerinden qty bulup yeni qty yaz)
+        current_qty = inv_qty_by_id.get(int(item.product_id))
+        if current_qty is None:
+            raise HTTPException(status_code=400, detail=f"Ürün bulunamadı (inventory): {item.product_id}")
+
+        new_qty = current_qty - int(item.quantity)
+        if new_qty < 0:
+            raise HTTPException(status_code=400, detail=f"Yetersiz stok (Ürün {item.product_id})")
+
+        try:
+            url = f"{INVENTORY_URL.rstrip('/')}/inventory/products/{item.product_id}/quantity"
+            body = json.dumps({
+                "quantity": new_qty,
+                "reason": f"Sales - Invoice {sale.sale_code}",
+                "docType": "SALE",
+                "docId": str(sale.id)
+            }).encode("utf-8")
+
+            req = Request(
+                url,
+                data=body,
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                method="PUT"
+            )
+            with urlopen(req, timeout=5) as resp:
+                resp.read()
+
+            # aynı satışta aynı üründen tekrar düşerse doğru hesaplasın
+            inv_qty_by_id[int(item.product_id)] = new_qty
+
+            logger.info(f"✅ Stok güncellendi: Ürün {item.product_id}, {current_qty} → {new_qty}")
+        except HTTPError as e:
+            logger.error("Inventory HTTP error %s: %s", e.code, e.reason)
+            raise HTTPException(status_code=502, detail="Inventory service unavailable")
+        except URLError as e:
+            logger.error("Inventory URL error: %s", e.reason)
+            raise HTTPException(status_code=502, detail="Inventory service unavailable")
+
+
+        logger.info(
+            f"✅ Stok güncellendi: Ürün {item.product_id}, {current_qty} → {new_qty}"
+        )
+
+
     db.commit()
     db.refresh(sale)
-
-    # Publish event to accounting (best-effort, non-blocking)
     try:
         if SALES_MODULE_ID:
             _manager.publish_event(

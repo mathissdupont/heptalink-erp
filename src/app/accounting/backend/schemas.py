@@ -51,6 +51,7 @@ class InvoiceCreate(BaseModel):
     dueDate: str
     notes: Optional[str] = None
     items: List[InvoiceItemCreate]
+    isSales: bool = True
 
 class InvoiceStatusUpdate(BaseModel):
     status: str  # "Ödendi" | "Beklemede" | "Gecikmiş" vs.

@@ -4,6 +4,7 @@ Personnel Module - REST API Endpoints
 """
 
 from flask import Blueprint, request, jsonify
+from flask_cors import CORS
 import logging
 from datetime import datetime
 from .employees import get_employee_service
@@ -15,6 +16,7 @@ from backend.core.module_manager import get_module_manager
 logger = logging.getLogger(__name__)
 
 personnel_bp = Blueprint('personnel', __name__, url_prefix='/api/personnel')
+CORS(personnel_bp, origins=["http://localhost:3000", "http://127.0.0.1:3000"], supports_credentials=True)
 
 # Service instances
 employee_service = get_employee_service()
@@ -76,6 +78,9 @@ def create_employee():
         
         employee = employee_service.create(data)
         return jsonify({'success': True, 'data': employee}), 201
+    except ValueError as e:
+        logger.error(f"❌ Create employee failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 400
     except Exception as e:
         logger.error(f"❌ Create employee failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
@@ -89,6 +94,9 @@ def update_employee(employee_id: int):
         
         employee = employee_service.update(employee_id, data)
         return jsonify({'success': True, 'data': employee}), 200
+    except ValueError as e:
+        logger.error(f"❌ Update employee failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 400
     except Exception as e:
         logger.error(f"❌ Update employee failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500

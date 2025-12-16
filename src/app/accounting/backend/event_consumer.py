@@ -55,9 +55,15 @@ class EventConsumer:
         """Main consumption loop."""
         while self.running:
             try:
-                # Run sync function in thread pool
-                loop = asyncio.get_event_loop()
-                result = await loop.run_in_executor(_executor, self.consume_func)
+                # Check if consume_func is a coroutine function (async)
+                import inspect
+                if inspect.iscoroutinefunction(self.consume_func):
+                    # Call async function directly
+                    result = await self.consume_func()
+                else:
+                    # Run sync function in thread pool
+                    loop = asyncio.get_event_loop()
+                    result = await loop.run_in_executor(_executor, self.consume_func)
                 
                 if result and isinstance(result, dict) and result.get("processed", 0) > 0:
                     logger.info(f"📨 Consumed {result['processed']} events")

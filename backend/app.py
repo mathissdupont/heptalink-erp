@@ -3,8 +3,65 @@ Heptalink ERP - Merkezi Backend
 Flask Uygulaması
 """
 
-from flask import Flask, jsonify, request
-from flask_cors import CORS
+from flask import Flask, jsonify, request, redirect
+
+from flask_cors import CORS, cross_origin
+
+# Flask uygulaması oluştur
+app = Flask(__name__)
+app.config['JSON_SORT_KEYS'] = False
+
+# --- PERSONNEL ROOT SHORTCUTS (for legacy frontend calls) ---
+
+@app.route('/employees', methods=["GET", "POST"])
+@cross_origin(origins=["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://frontend:3000"],
+              methods=["GET", "POST"],
+              allow_headers=["Content-Type", "Authorization"])
+def employees_root():
+    # GET/POST /employees -> /api/personnel/employees
+    if request.method == "GET":
+        return redirect("/api/personnel/employees", code=307)
+    if request.method == "POST":
+        return redirect("/api/personnel/employees", code=307)
+
+
+@app.route('/employees/<int:employee_id>', methods=["GET", "PUT", "DELETE"])
+@cross_origin(origins=["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://frontend:3000"],
+              methods=["GET", "PUT", "DELETE"],
+              allow_headers=["Content-Type", "Authorization"])
+def employee_id_root(employee_id):
+    # /employees/<id> -> /api/personnel/employees/<id>
+    return redirect(f"/api/personnel/employees/{employee_id}", code=307)
+
+
+@app.route('/employees/stats', methods=["GET"])
+@cross_origin(origins=["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://frontend:3000"],
+              methods=["GET"],
+              allow_headers=["Content-Type", "Authorization"])
+def employees_stats_root():
+    return redirect("/api/personnel/employees/stats", code=307)
+
+
+@app.route('/leaves', methods=["GET", "POST"])
+@cross_origin(origins=["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://frontend:3000"],
+              methods=["GET", "POST"],
+              allow_headers=["Content-Type", "Authorization"])
+def leaves_root():
+    if request.method == "GET":
+        return redirect("/api/personnel/leaves", code=307)
+    if request.method == "POST":
+        return redirect("/api/personnel/leaves", code=307)
+
+
+@app.route('/presets', methods=["GET", "POST"])
+@cross_origin(origins=["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://frontend:3000"],
+              methods=["GET", "POST"],
+              allow_headers=["Content-Type", "Authorization"])
+def presets_root():
+    if request.method == "GET":
+        return redirect("/api/personnel/presets", code=307)
+    if request.method == "POST":
+        return redirect("/api/personnel/presets", code=307)
 import logging
 import os
 from pathlib import Path
@@ -23,7 +80,12 @@ app.config['JSON_SORT_KEYS'] = False
 # CORS etkinleştir (React frontend için)
 CORS(app, resources={
     r"/api/*": {
-        "origins": ["http://localhost:3000", "http://localhost:3001"],
+        "origins": [
+            "http://localhost:3000", 
+            "http://localhost:3001",
+            "http://127.0.0.1:3000",
+            "http://frontend:3000"  # Docker container
+        ],
         "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         "allow_headers": ["Content-Type", "Authorization"],
     }
@@ -32,6 +94,7 @@ CORS(app, resources={
 # Merkezi sistem route'larını register et
 from backend.core import system_bp, get_module_manager
 app.register_blueprint(system_bp)
+
 
 # Personnel modülünü register et
 try:
@@ -42,6 +105,29 @@ except ImportError as e:
     logger.warning(f"⚠️  Personnel module not available: {e}")
 except Exception as e:
     logger.error(f"❌ Failed to initialize Personnel module: {e}")
+
+# Inventory modülü için proxy route ekle
+import requests
+from flask import Response, stream_with_context
+
+INVENTORY_API_URL = os.environ.get("INVENTORY_API_URL", "http://localhost:5002")
+
+@app.route('/inventory/<path:path>', methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
+def proxy_inventory(path):
+    """Tüm /inventory/* isteklerini FastAPI inventory servisine yönlendirir"""
+    url = f"{INVENTORY_API_URL}/inventory/{path}"
+    method = request.method
+    headers = {key: value for key, value in request.headers if key.lower() != 'host'}
+    data = request.get_data() if method in ["POST", "PUT", "PATCH"] else None
+    params = request.args.to_dict()
+    try:
+        resp = requests.request(method, url, headers=headers, params=params, data=data, stream=True)
+        return Response(stream_with_context(resp.iter_content(chunk_size=1024)),
+                        status=resp.status_code,
+                        content_type=resp.headers.get('content-type', 'application/json'))
+    except Exception as e:
+        logger.error(f"Inventory proxy error: {e}")
+        return jsonify({'success': False, 'error': 'Inventory service unreachable'}), 502
 
 
 # ===== HEALTH CHECK =====

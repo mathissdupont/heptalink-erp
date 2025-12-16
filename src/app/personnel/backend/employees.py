@@ -49,6 +49,14 @@ class EmployeeService:
     def create(self, data: Dict[str, Any]) -> Dict:
         """Yeni çalışan oluştur"""
         try:
+            # Email duplicate kontrolü
+            existing = self.db.execute_one(
+                'SELECT id FROM employees WHERE email = ?', 
+                (data.get('email'),)
+            )
+            if existing:
+                raise ValueError(f"Email '{data.get('email')}' zaten kullanımda")
+            
             employee_data = {
                 'firstName': data.get('firstName'),
                 'lastName': data.get('lastName'),
@@ -57,6 +65,7 @@ class EmployeeService:
                 'department': data.get('department'),
                 'position': data.get('position'),
                 'salary': data.get('salary'),
+                'salaryPaymentDay': data.get('salaryPaymentDay', 1),
                 'startDate': data.get('startDate'),
                 'status': data.get('status', EmployeeStatus.ACTIVE),
                 'workType': data.get('workType', 'Tam Zamanlı'),
@@ -77,11 +86,20 @@ class EmployeeService:
     def update(self, employee_id: int, data: Dict[str, Any]) -> Dict:
         """Çalışan güncelle"""
         try:
+            # Email update ediliyorsa duplicate kontrol et
+            if 'email' in data:
+                existing = self.db.execute_one(
+                    'SELECT id FROM employees WHERE email = ? AND id != ?', 
+                    (data['email'], employee_id)
+                )
+                if existing:
+                    raise ValueError(f"Email '{data['email']}' başka bir çalışan tarafından kullanılıyor")
+            
             # Sadece update edilebilir alanları al
             update_data = {}
             allowed_fields = [
                 'firstName', 'lastName', 'email', 'phone', 'department', 'position',
-                'salary', 'endDate', 'status', 'workType', 'isShiftWorker', 'avatar',
+                'salary', 'salaryPaymentDay', 'endDate', 'status', 'workType', 'isShiftWorker', 'avatar',
                 'address', 'city', 'country'
             ]
             

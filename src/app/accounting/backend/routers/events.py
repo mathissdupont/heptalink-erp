@@ -28,7 +28,7 @@ def _process_sales_invoice_created(event: Dict[str, Any], db: Session) -> None:
     # Create income transaction
     db_trans = models.Transaction(
         date=datetime.utcnow().date().isoformat(),
-        type="Income",
+        type="income",
         category="Sales",
         desc=desc,
         method="sale",
@@ -46,7 +46,7 @@ def _process_sales_invoice_refunded(event: Dict[str, Any], db: Session) -> None:
     # Create expense transaction (refund reduces income)
     db_trans = models.Transaction(
         date=datetime.utcnow().date().isoformat(),
-        type="Expense",
+        type="expense",
         category="Sales",
         desc=desc,
         method="refund",
@@ -65,7 +65,7 @@ def _process_inventory_stock_adjusted(event: Dict[str, Any], db: Session) -> Non
     doc = data.get("docId") or ""
     sku = data.get("sku") or ""
     desc = f"Inventory {reason} sku={sku} doc={doc}".strip()
-    tx_type = "Expense" if delta < 0 else "Income"
+    tx_type = "expense" if delta < 0 else "income"
 
     db_trans = models.Transaction(
         date=datetime.utcnow().date().isoformat(),
@@ -85,7 +85,7 @@ def _process_procurement_po_received(event: Dict[str, Any], db: Session) -> None
     desc = f"PO received {data.get('poId', '')}".strip()
     db_trans = models.Transaction(
         date=datetime.utcnow().date().isoformat(),
-        type="Expense",
+        type="expense",
         category="Procurement",
         desc=desc,
         method="po",
@@ -108,7 +108,7 @@ def _process_procurement_invoice_created(event: Dict[str, Any], db: Session) -> 
     desc = f"AP invoice {data.get('apInvoiceId', '')}".strip()
     db_trans = models.Transaction(
         date=datetime.utcnow().date().isoformat(),
-        type="Expense",
+        type="expense",
         category="Procurement",
         desc=desc,
         method="ap_invoice",
@@ -125,7 +125,7 @@ def _process_personnel_payroll_posted(event: Dict[str, Any], db: Session) -> Non
     desc = f"Payroll {period}".strip()
     db_trans = models.Transaction(
         date=datetime.utcnow().date().isoformat(),
-        type="Expense",
+        type="expense",
         category="Payroll",
         desc=desc,
         method="payroll",
@@ -144,7 +144,7 @@ def _process_maintenance_workorder(event: Dict[str, Any], db: Session) -> None:
     desc = f"Maintenance WO {data.get('woId', '')}".strip()
     db_trans = models.Transaction(
         date=datetime.utcnow().date().isoformat(),
-        type="Expense",
+        type="expense",
         category="Maintenance",
         desc=desc,
         method="maintenance",
@@ -173,7 +173,7 @@ def _process_quality_nonconformance(event: Dict[str, Any], db: Session) -> None:
     desc = f"Quality NC {data.get('ncId', '')}".strip()
     db_trans = models.Transaction(
         date=datetime.utcnow().date().isoformat(),
-        type="Expense",
+        type="expense",
         category="Quality",
         desc=desc,
         method="quality",
@@ -195,7 +195,7 @@ def _process_project_cost(event: Dict[str, Any], db: Session) -> None:
     desc = f"Project cost {data.get('projectId', '')}".strip()
     db_trans = models.Transaction(
         date=datetime.utcnow().date().isoformat(),
-        type="Expense",
+        type="expense",
         category="Projects",
         desc=desc,
         method="projects",
@@ -205,6 +205,23 @@ def _process_project_cost(event: Dict[str, Any], db: Session) -> None:
     db.commit()
 
 
+
+def _process_personnel_salary_paid(event: Dict[str, Any], db: Session) -> None:
+    data = event.get("eventData") or {}
+    amount = float(data.get("amount", 0))
+    emp_name = data.get("employeeName") or "Personel"
+    desc = f"Maaş ödemesi: {emp_name}"
+    db_trans = models.Transaction(
+        date=datetime.utcnow().date().isoformat(),
+        type="expense",
+        category="Payroll",
+        desc=desc,
+        method="salary_paid",
+        amount=amount,
+    )
+    db.add(db_trans)
+    db.commit()
+
 PROCESSORS = {
     "sales.invoice_created": _process_sales_invoice_created,
     "sales.invoice_refunded": _process_sales_invoice_refunded,
@@ -212,6 +229,7 @@ PROCESSORS = {
     "procurement.po_received": _process_procurement_po_received,
     "procurement.invoice_created": _process_procurement_invoice_created,
     "personnel.payroll_posted": _process_personnel_payroll_posted,
+    "personnel.salary_paid": _process_personnel_salary_paid,
     "maintenance.workorder_closed": _process_maintenance_workorder,
     "quality.nonconformance": _process_quality_nonconformance,
     "projects.cost_recorded": _process_project_cost,

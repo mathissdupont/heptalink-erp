@@ -1,21 +1,7 @@
-import { NextRequest } from "next/server";
-import { proxyToService } from "../../_lib/proxy";
-
-const INVENTORY_BASE =
-  process.env.INVENTORY_SERVICE_URL ?? "http://127.0.0.1:5002";
-
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ path?: string[] }> }
-) {
-  const resolved = await params;
-  return proxyToService(request, resolved.path, {
-    baseUrl: INVENTORY_BASE,
-    prefix: "inventory",
-  });
+// DISABLED: Proxy route removed. Frontend must call backend directly as per Strategy B.
+export async function GET() {
+  return new Response(
+    JSON.stringify({ error: "/api/inventory proxy is disabled. Call backend directly." }),
+    { status: 410, headers: { "Content-Type": "application/json" } }
+  );
 }
-
-export const POST = GET;
-export const PUT = GET;
-export const PATCH = GET;
-export const DELETE = GET;

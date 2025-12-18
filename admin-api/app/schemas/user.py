@@ -7,10 +7,14 @@ class UserBase(BaseModel):
     email: EmailStr
     is_active: bool = True
     is_superuser: bool = False
+    role: str = "employee"  # employee, manager, admin
+    role: str = "employee"  # employee, manager, admin
 
 
 class UserCreate(UserBase):
     password: str
+
+
 
 
 class UserRead(UserBase):

@@ -1,6 +1,5 @@
 "use client";
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   Mail,
   Lock,
@@ -10,12 +9,22 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
-import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { getDashboardPathByRole } from "@/lib/auth";
 
-const API_URL = process.env.NEXT_PUBLIC_ADMIN_API_URL ?? "/api";
+
+const API_URL = process.env.NEXT_PUBLIC_AUTH_API_URL || "http://localhost:5006";
+
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnTo =
+  searchParams.get("returnTo") ||
+  searchParams.get("next") ||
+  "/admin/dashboard";
+
+
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
@@ -63,12 +72,17 @@ export default function LoginPage() {
 
       // Token ve kullanıcı bilgisini tarayıcıda sakla
       if (typeof window !== "undefined") {
-        localStorage.setItem("admin_token", data.access_token);
+        localStorage.setItem("token", data.access_token);        // 🔥 ASIL TOKEN
+        localStorage.setItem("admin_token", data.access_token); // legacy destek
+        localStorage.setItem("access_token", data.access_token);// yedek
+
         localStorage.setItem("admin_user", JSON.stringify(data.user));
+        const fallback = getDashboardPathByRole(data.user?.role);
+        router.replace(returnTo || fallback);
       }
 
       // Başarılı giriş → admin dashboard'a git
-      router.push("/admin/dashboard");
+      router.replace(returnTo);
     } catch (err) {
       console.error("Login error:", err);
       setError("Sunucuya bağlanırken bir hata oluştu.");

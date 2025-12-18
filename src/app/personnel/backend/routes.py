@@ -12,6 +12,7 @@ from .shifts import get_shift_service
 from .leaves import get_leave_service
 from .shift_presets import get_shift_preset_service
 from backend.core.module_manager import get_module_manager
+from .auth_deps_flask import require_role
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ ACCOUNTING_MODULE_ID = _accounting['id'] if _accounting else None
 # ===== ÇALIŞANLAR =====
 
 @personnel_bp.route('/employees', methods=['GET'])
+@require_role(["employee", "manager", "admin"])
 def list_employees():
     """Tüm çalışanları listele"""
     try:
@@ -51,8 +53,8 @@ def list_employees():
         logger.error(f"❌ List employees failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/employees/<int:employee_id>', methods=['GET'])
+@require_role(["employee", "manager", "admin"])
 def get_employee(employee_id: int):
     """Çalışanı getir"""
     try:
@@ -66,18 +68,23 @@ def get_employee(employee_id: int):
         logger.error(f"❌ Get employee failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/employees', methods=['POST'])
+@require_role(["manager", "admin"])
 def create_employee():
     """Yeni çalışan oluştur"""
     try:
-        data = request.get_json()
-        
+        data = request.get_json() or {}
+
         if not data.get('firstName') or not data.get('lastName') or not data.get('email'):
             return jsonify({'success': False, 'error': 'Missing required fields'}), 400
-        
+
+        # default role
+        if 'role' not in data or not data.get('role'):
+            data['role'] = 'employee'
+
         employee = employee_service.create(data)
         return jsonify({'success': True, 'data': employee}), 201
+
     except ValueError as e:
         logger.error(f"❌ Create employee failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 400
@@ -87,11 +94,14 @@ def create_employee():
 
 
 @personnel_bp.route('/employees/<int:employee_id>', methods=['PUT'])
+@require_role(["manager", "admin"])
 def update_employee(employee_id: int):
     """Çalışanı güncelle"""
     try:
         data = request.get_json()
-        
+        # TODO: If user update endpoint exists, allow updating 'role' field
+        if 'role' not in data:
+            data['role'] = 'employee'
         employee = employee_service.update(employee_id, data)
         return jsonify({'success': True, 'data': employee}), 200
     except ValueError as e:
@@ -101,8 +111,8 @@ def update_employee(employee_id: int):
         logger.error(f"❌ Update employee failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/employees/<int:employee_id>', methods=['DELETE'])
+@require_role(["admin"])
 def delete_employee(employee_id: int):
     """Çalışanı sil"""
     try:
@@ -114,6 +124,7 @@ def delete_employee(employee_id: int):
 
 
 @personnel_bp.route('/employees/stats', methods=['GET'])
+@require_role(["employee", "manager", "admin"])
 def get_employee_stats():
     """Çalışan istatistikleri"""
     try:
@@ -126,7 +137,8 @@ def get_employee_stats():
 
 # ===== VARDIYALAR =====
 
-@personnel_bp.route('/shifts', methods=['GET'])
+@personnel_bp.route('/shifts/<int:shift_id>', methods=['GET'])
+@require_role(["employee", "manager", "admin"])
 def list_shifts():
     """Tüm vardiyaları listele"""
     try:
@@ -146,6 +158,7 @@ def list_shifts():
 
 
 @personnel_bp.route('/shifts/<int:shift_id>', methods=['GET'])
+@require_role(["employee", "manager", "admin"])
 def get_shift(shift_id: int):
     """Vardiyayı getir"""
     try:
@@ -161,6 +174,8 @@ def get_shift(shift_id: int):
 
 
 @personnel_bp.route('/shifts', methods=['POST'])
+@personnel_bp.route('/shifts', methods=['POST'])
+@require_role(["manager", "admin"])
 def create_shift():
     """Vardiya oluştur"""
     try:
@@ -179,8 +194,8 @@ def create_shift():
         logger.error(f"❌ Create shift failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/shifts/<int:shift_id>', methods=['PUT'])
+@require_role(["manager", "admin"])
 def update_shift(shift_id: int):
     """Vardiyayı güncelle"""
     try:
@@ -192,8 +207,8 @@ def update_shift(shift_id: int):
         logger.error(f"❌ Update shift failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/shifts/<int:shift_id>', methods=['DELETE'])
+@require_role(["manager", "admin"])
 def delete_shift(shift_id: int):
     """Vardiyayı sil"""
     try:
@@ -206,8 +221,8 @@ def delete_shift(shift_id: int):
 
 # ===== BORDRO =====
 
-
 @personnel_bp.route('/payroll', methods=['POST'])
+@require_role(["manager", "admin"])
 def post_payroll():
     """Bordro yayınla ve accounting'e gider olarak bildir."""
     try:
@@ -246,6 +261,7 @@ def post_payroll():
 # ===== İZİNLER =====
 
 @personnel_bp.route('/leaves', methods=['GET'])
+@require_role(["employee", "manager", "admin"])
 def list_leaves():
     """Tüm izinleri listele"""
     try:
@@ -263,8 +279,8 @@ def list_leaves():
         logger.error(f"❌ List leaves failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/leaves/<int:leave_id>', methods=['GET'])
+@require_role(["employee", "manager", "admin"])
 def get_leave(leave_id: int):
     """İzni getir"""
     try:
@@ -278,8 +294,8 @@ def get_leave(leave_id: int):
         logger.error(f"❌ Get leave failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/leaves', methods=['POST'])
+@require_role(["employee", "manager", "admin"])
 def create_leave():
     """İzin talebi oluştur"""
     try:
@@ -294,8 +310,8 @@ def create_leave():
         logger.error(f"❌ Create leave failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/leaves/<int:leave_id>', methods=['PUT'])
+@require_role(["manager", "admin"])
 def update_leave_status(leave_id: int):
     """İzin durumunu güncelle"""
     try:
@@ -312,8 +328,8 @@ def update_leave_status(leave_id: int):
         logger.error(f"❌ Update leave failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/leaves/<int:leave_id>', methods=['DELETE'])
+@require_role(["admin"])
 def delete_leave(leave_id: int):
     """İzni sil"""
     try:
@@ -323,8 +339,8 @@ def delete_leave(leave_id: int):
         logger.error(f"❌ Delete leave failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/leaves/pending', methods=['GET'])
+@require_role(["manager", "admin"])
 def get_pending_leaves():
     """Bekleyen izinleri getir"""
     try:
@@ -336,8 +352,8 @@ def get_pending_leaves():
 
 
 # ===== SHIFT ÖN AYARLARI =====
-
 @personnel_bp.route('/presets', methods=['GET'])
+@require_role(["employee", "manager", "admin"])
 def list_presets():
     """Tüm ön ayarları listele"""
     try:
@@ -354,8 +370,8 @@ def list_presets():
         logger.error(f"❌ List presets failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
 @personnel_bp.route('/presets/<int:preset_id>', methods=['GET'])
+@require_role(["employee", "manager", "admin"])
 def get_preset(preset_id: int):
     """Ön ayarı getir"""
     try:
@@ -371,6 +387,7 @@ def get_preset(preset_id: int):
 
 
 @personnel_bp.route('/presets', methods=['POST'])
+@require_role(["manager", "admin"])
 def create_preset():
     """Ön ayar oluştur"""
     try:
@@ -386,7 +403,8 @@ def create_preset():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
-@personnel_bp.route('/presets/<int:preset_id>', methods=['PUT'])
+@personnel_bp.route('/presets', methods=['POST'])
+@require_role(["manager", "admin"])
 def update_preset(preset_id: int):
     """Ön ayarı güncelle"""
     try:
@@ -398,8 +416,8 @@ def update_preset(preset_id: int):
         logger.error(f"❌ Update preset failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
-@personnel_bp.route('/presets/<int:preset_id>', methods=['DELETE'])
+@personnel_bp.route('/presets', methods=['POST'])
+@require_role(["manager", "admin"])
 def delete_preset(preset_id: int):
     """Ön ayarı sil"""
     try:
@@ -409,8 +427,8 @@ def delete_preset(preset_id: int):
         logger.error(f"❌ Delete preset failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-
-@personnel_bp.route('/presets/<int:preset_id>/toggle', methods=['PUT'])
+@personnel_bp.route('/presets', methods=['POST'])
+@require_role(["manager", "admin"])
 def toggle_preset(preset_id: int):
     """Ön ayarın aktifliğini aç/kapat"""
     try:

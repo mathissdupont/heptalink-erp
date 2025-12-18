@@ -1,221 +1,145 @@
 "use client";
 
-import React, { useState } from 'react';
-import DashboardLayout from '@/components/DashboardLayout';
+import React from 'react';
 import Link from 'next/link';
-import { UserPlus, X, Save, CheckCircle, Wrench } from 'lucide-react';
+import { 
+  ArrowRight, 
+  Layers, 
+  ShieldCheck, 
+  Zap, 
+  BarChart3, 
+  Globe, 
+  ChevronRight,
+  Database
+} from 'lucide-react';
 
-export default function Home() {
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [notification, setNotification] = useState<string | null>(null);
-
-  const handleSaveUser = () => {
-    setIsModalOpen(false);
-    setNotification("✅ Yeni kullanıcı başarıyla oluşturuldu!");
-    setTimeout(() => setNotification(null), 3000);
-  };
-
+export default function LandingPage() {
   return (
-    <DashboardLayout title="Heptalink ERP - Yönetici Paneli">
-
-      {/* BİLDİRİM (TOAST) */}
-      {notification && (
-        <div className="fixed top-5 right-5 bg-green-600 text-white px-6 py-3 rounded-xl shadow-lg z-50 animate-bounce font-medium flex items-center gap-2">
-          <CheckCircle size={20} /> {notification}
-        </div>
-      )}
-
-      {/* ÜST BAŞLIK VE AKSİYON BUTONU */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-xl font-bold text-gray-800">Sistem Özeti</h2>
-          <p className="text-sm text-gray-500">Güncel durum ve performans göstergeleri.</p>
-        </div>
-
-        {/* MODAL AÇAN BUTON BURADA */}
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg shadow-blue-200 flex items-center gap-2 transition transform active:scale-95"
-        >
-          <UserPlus size={18} /> Yeni Kullanıcı Ekle
-        </button>
-      </div>
-
-      {/* KPI KARTLARI (4 ADET - ARIZA KARTI GERİ GELDİ) */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-
-        {/* 1. Finansal Özet */}
-        <div className="bg-gradient-to-br from-blue-600 to-blue-800 text-white p-6 rounded-xl shadow-lg">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-blue-100 text-sm font-medium mb-1">Toplam Ciro (Ay)</p>
-              <h3 className="text-3xl font-bold">₺450.000</h3>
+    <div className="min-h-screen bg-slate-50 font-sans selection:bg-indigo-100 selection:text-indigo-900">
+      
+      {/* --- NAVBAR --- */}
+      <nav className="fixed top-0 w-full z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="bg-indigo-600 p-2 rounded-lg text-white">
+              <Layers size={24} strokeWidth={2.5} />
             </div>
-            <span className="bg-white/20 p-2 rounded-lg text-xl">💰</span>
+            <span className="text-2xl font-black text-slate-900 tracking-tighter italic">HEPTALINK</span>
           </div>
-          <p className="text-blue-200 text-xs mt-4">+ Geçen aya göre %12 artış</p>
+          
+          <div className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-600">
+            <a href="#features" className="hover:text-indigo-600 transition">Özellikler</a>
+            <a href="#solutions" className="hover:text-indigo-600 transition">Çözümler</a>
+            <a href="#about" className="hover:text-indigo-600 transition">Hakkımızda</a>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <Link href="/login" className="text-sm font-bold text-slate-700 hover:text-indigo-600 transition px-4 py-2">
+              Giriş Yap
+            </Link>
+            <Link href="/register" className="bg-slate-900 text-white px-6 py-2.5 rounded-full text-sm font-bold hover:bg-indigo-600 transition shadow-lg shadow-slate-200 active:scale-95">
+              Ücretsiz Dene
+            </Link>
+          </div>
+        </div>
+      </nav>
+
+      {/* --- HERO SECTION --- */}
+      <header className="pt-40 pb-24 px-6 relative overflow-hidden">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full -z-10 opacity-30 pointer-events-none">
+          <div className="absolute top-20 left-1/4 w-72 h-72 bg-indigo-400 rounded-full blur-[120px]" />
+          <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-teal-300 rounded-full blur-[150px]" />
         </div>
 
-        {/* 2. Personel Özeti */}
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium mb-1">Aktif Personel</p>
-              <h3 className="text-3xl font-bold text-gray-800">42<span className="text-sm text-gray-400 font-normal">/45</span></h3>
-            </div>
-            <span className="bg-orange-100 text-orange-600 p-2 rounded-lg text-xl">👥</span>
+        <div className="max-w-5xl mx-auto text-center">
+          <div className="inline-flex items-center gap-2 bg-indigo-50 border border-indigo-100 text-indigo-700 px-4 py-1.5 rounded-full text-xs font-bold mb-8 animate-bounce">
+            <Zap size={14} fill="currentColor" /> Yeni Nesil ERP & CRM Çözümü
           </div>
-          <div className="mt-4 flex gap-2">
-            <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">12 Vardiyada</span>
-            <span className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">3 İzinli</span>
+          <h1 className="text-5xl md:text-7xl font-black text-slate-900 leading-[1.1] tracking-tight mb-8">
+            İşletmenizi <span className="text-indigo-600">Tek Bir Kanaldan</span> Yönetin.
+          </h1>
+          <p className="text-lg md:text-xl text-slate-500 max-w-2xl mx-auto mb-10 leading-relaxed font-medium">
+            Heptalink; personel, stok, satış ve finans süreçlerinizi modüler mimariyle birbirine bağlayan, ölçeklenebilir bir ekosistemdir.
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <Link href="/register" className="w-full sm:w-auto bg-indigo-600 text-white px-10 py-5 rounded-2xl text-lg font-bold hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 flex items-center justify-center gap-2 group">
+              Hemen Başlayın <ArrowRight className="group-hover:translate-x-1 transition-transform" />
+            </Link>
+            <Link href="/demo" className="w-full sm:w-auto bg-white border border-slate-200 text-slate-700 px-10 py-5 rounded-2xl text-lg font-bold hover:bg-slate-50 transition-all flex items-center justify-center gap-2">
+              Demo Talep Et
+            </Link>
           </div>
         </div>
+      </header>
 
-        {/* 3. Stok Uyarısı */}
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 border-l-4 border-l-red-500">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium mb-1">Kritik Stok</p>
-              <h3 className="text-3xl font-bold text-red-600">5 <span className="text-sm text-gray-400 font-normal">Ürün</span></h3>
-            </div>
-            <span className="bg-red-100 text-red-600 p-2 rounded-lg text-xl">⚠️</span>
+      {/* --- FEATURE CARDS --- */}
+      <section id="features" className="py-24 bg-white border-y border-slate-200">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-sm font-bold text-indigo-600 uppercase tracking-widest mb-3">Neden Heptalink?</h2>
+            <p className="text-3xl md:text-4xl font-black text-slate-900">Karmaşıklığı Basitliğe Dönüştürün</p>
           </div>
-          <p className="text-gray-400 text-xs mt-4">Acil sipariş oluşturulmalı</p>
-        </div>
 
-        {/* 4. Bekleyen Arıza (GERİ GELDİ) */}
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-gray-500 text-sm font-medium mb-1">Bekleyen Arıza</p>
-              <h3 className="text-3xl font-bold text-gray-800">2</h3>
-            </div>
-            <span className="bg-purple-100 text-purple-600 p-2 rounded-lg">
-              <Wrench size={24} />
-            </span>
-          </div>
-          <p className="text-gray-400 text-xs mt-4">Bakım ekibi atandı</p>
-        </div>
-
-      </div>
-
-      {/* HIZLI ERİŞİM MODÜLLERİ */}
-      <h2 className="text-lg font-semibold text-gray-800 mb-4">Hızlı Erişim Modülleri</h2>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Link href="/personnel" className="group block">
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 hover:shadow-md hover:border-blue-300 transition cursor-pointer h-full">
-            <div className="h-12 w-12 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">👔</div>
-            <h3 className="text-xl font-bold text-gray-800 mb-2">Personel Yönetimi</h3>
-            <p className="text-gray-500 text-sm">Çalışan listesi, vardiya planlama.</p>
-          </div>
-        </Link>
-
-        <Link href="/inventory" className="group block">
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 hover:shadow-md hover:border-indigo-300 transition cursor-pointer h-full">
-            <div className="h-12 w-12 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">📦</div>
-            <h3 className="text-xl font-bold text-gray-800 mb-2">Varlık & Stok</h3>
-            <p className="text-gray-500 text-sm">Ürün stok takibi, demirbaş.</p>
-          </div>
-        </Link>
-
-        <Link href="/sales" className="group block">
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 hover:shadow-md hover:border-orange-300 transition cursor-pointer h-full">
-            <div className="h-12 w-12 bg-orange-100 text-orange-600 rounded-lg flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">🛒</div>
-            <h3 className="text-xl font-bold text-gray-800 mb-2">Satış & POS</h3>
-            <p className="text-gray-500 text-sm">Hızlı satış, faturalandırma.</p>
-          </div>
-        </Link>
-
-        <Link href="/quality" className="group block">
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 hover:shadow-md hover:border-purple-300 transition cursor-pointer h-full">
-            <div className="h-12 w-12 bg-purple-100 text-purple-600 rounded-lg flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">🔬</div>
-            <h3 className="text-xl font-bold text-gray-800 mb-2">Kalite Kontrol</h3>
-            <p className="text-gray-500 text-sm">Giriş kalite, checklistler.</p>
-          </div>
-        </Link>
-
-        <Link href="/accounting" className="group block">
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 hover:shadow-md hover:border-green-300 transition cursor-pointer h-full">
-            <div className="h-12 w-12 bg-green-100 text-green-600 rounded-lg flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">💸</div>
-            <h3 className="text-xl font-bold text-gray-800 mb-2">Muhasebe</h3>
-            <p className="text-gray-500 text-sm">Gelir-gider, raporlama.</p>
-          </div>
-        </Link>
-      </div>
-
-      {/* SON AKTİVİTELER */}
-      <div className="mt-8 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">Son Sistem Aktiviteleri</h3>
-        <div className="space-y-4">
-          {[
-            { time: '10:42', user: 'Ahmet Y.', action: 'Stok Girişi Yaptı', detail: 'Laptop Dell (5 Adet)', type: 'success' },
-            { time: '09:15', user: 'Ayşe D.', action: 'Fatura Oluşturdu', detail: 'FTR-2025-001', type: 'info' },
-            { time: '08:30', user: 'Sistem', action: 'Kritik Stok Uyarısı', detail: 'Vida M5 stok seviyesi düşük', type: 'warning' },
-          ].map((log, i) => (
-            <div key={i} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
-              <div className="flex items-center gap-4">
-                <span className="text-sm text-gray-400 font-mono">{log.time}</span>
-                <div>
-                  <p className="text-sm font-medium text-gray-800">
-                    <span className="font-bold">{log.user}</span> {log.action}
-                  </p>
-                  <p className="text-xs text-gray-500">{log.detail}</p>
-                </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div className="p-10 rounded-[32px] bg-slate-50 border border-slate-100 hover:border-indigo-200 transition-all hover:shadow-2xl hover:shadow-indigo-50/50 group">
+              <div className="w-14 h-14 bg-indigo-600 text-white rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-indigo-100 group-hover:-rotate-6 transition-transform">
+                <ShieldCheck size={28} />
               </div>
-              <span className={`h-2 w-2 rounded-full ${log.type === 'success' ? 'bg-green-500' : log.type === 'warning' ? 'bg-red-500' : 'bg-blue-500'
-                }`}></span>
+              <h3 className="text-xl font-bold text-slate-900 mb-4">Güvenli Altyapı</h3>
+              <p className="text-slate-500 leading-relaxed italic text-sm">Verileriniz banka düzeyinde şifreleme ile korunur. Yetkilendirme sistemiyle tam kontrol sizde.</p>
             </div>
-          ))}
-        </div>
-      </div>
 
-      {/* MODAL (YENİ KULLANICI) */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform scale-100 animate-in zoom-in-95 duration-200">
-            <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <h3 className="font-bold text-lg text-gray-800 flex items-center gap-2">
-                <UserPlus size={20} className="text-blue-600" /> Yeni Kullanıcı Ekle
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-red-500 hover:bg-red-50 p-1 rounded-full transition">
-                <X size={20} />
-              </button>
+            <div className="p-10 rounded-[32px] bg-slate-50 border border-slate-100 hover:border-indigo-200 transition-all hover:shadow-2xl hover:shadow-indigo-50/50 group">
+              <div className="w-14 h-14 bg-teal-500 text-white rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-teal-100 group-hover:-rotate-6 transition-transform">
+                <BarChart3 size={28} />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 mb-4">Gerçek Zamanlı Analiz</h3>
+              <p className="text-slate-500 leading-relaxed italic text-sm">Satış, stok ve personel verilerini canlı takip edin. Karar verme süreçlerinizi hızlandırın.</p>
             </div>
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Ad Soyad</label>
-                <input type="text" className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 transition" placeholder="Örn: Ali Veli" />
+
+            <div className="p-10 rounded-[32px] bg-slate-50 border border-slate-100 hover:border-indigo-200 transition-all hover:shadow-2xl hover:shadow-indigo-50/50 group">
+              <div className="w-14 h-14 bg-indigo-900 text-white rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-slate-200 group-hover:-rotate-6 transition-transform">
+                <Database size={28} />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">E-posta</label>
-                <input type="email" className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 transition" placeholder="ali@heptapus.com" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Rol</label>
-                  <select className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                    <option>Admin</option>
-                    <option>Manager</option>
-                    <option>Cashier</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Durum</label>
-                  <select className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                    <option>Aktif</option>
-                    <option>Pasif</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
-              <button onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-200 transition">İptal</button>
-              <button onClick={handleSaveUser} className="px-4 py-2 rounded-lg text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-lg flex items-center gap-2"><Save size={16} /> Kaydet</button>
+              <h3 className="text-xl font-bold text-slate-900 mb-4">Modüler Bağlantı</h3>
+              <p className="text-slate-500 leading-relaxed italic text-sm">&quot;Hepta&quot; yapısı sayesinde farklı birimler tek veri tabanında kusursuz bir uyumla çalışır.</p>
             </div>
           </div>
         </div>
-      )}
+      </section>
 
-    </DashboardLayout>
+      {/* --- FOOTER --- */}
+      <footer className="py-20 px-6 bg-slate-900 text-white overflow-hidden relative">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-10 relative z-10">
+          <div>
+            <div className="flex items-center gap-2 mb-4">
+              <Layers size={24} className="text-indigo-400" />
+              <span className="text-xl font-black italic tracking-tighter">HEPTALINK</span>
+            </div>
+            <p className="text-slate-400 text-sm max-w-xs leading-relaxed font-medium text-center md:text-left">
+              Geleceğin işletme yönetim sistemi. Şimdi işletmenizi bir üst seviyeye taşıma zamanı.
+            </p>
+          </div>
+          
+          <div className="flex flex-wrap justify-center gap-8 text-sm font-semibold text-slate-400">
+            <a href="#" className="hover:text-white transition">Gizlilik Politikası</a>
+            <a href="#" className="hover:text-white transition">Kullanım Şartları</a>
+            <a href="#" className="hover:text-white transition">Destek</a>
+            <a href="#" className="hover:text-white transition">Kariyer</a>
+          </div>
+
+          <div className="flex items-center gap-4">
+             <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-indigo-600 transition cursor-pointer">
+                <Globe size={18} />
+             </div>
+             <span className="text-xs font-bold text-slate-500 tracking-widest">© 2025 HEPTALINK INC.</span>
+          </div>
+        </div>
+        <div className="absolute bottom-0 right-0 opacity-5 translate-y-1/2 translate-x-1/4 select-none">
+            <h1 className="text-[20vw] font-black italic">HEPTA</h1>
+        </div>
+      </footer>
+
+    </div>
   );
 }

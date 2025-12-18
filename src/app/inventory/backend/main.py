@@ -1,4 +1,5 @@
-from fastapi import FastAPI, HTTPException
+# NOTE: All endpoints are now protected by JWT authentication and role-based access control.
+from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional
@@ -6,6 +7,60 @@ import sqlite3
 from pathlib import Path
 import logging
 from datetime import datetime
+
+# --- JWT Auth Utilities (imported from auth-backend, can be refactored to shared package) ---
+import jwt
+import requests
+import os
+
+AUTH_SECRET_KEY = os.getenv("JWT_SECRET", "super-secret-jwt-key-change-this-in-production")
+AUTH_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+
+# Local dev: auth servis 5006
+AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL", "http://backend:5006")
+
+
+
+def decode_token(token: str) -> dict:
+    try:
+        payload = jwt.decode(token, AUTH_SECRET_KEY, algorithms=[AUTH_ALGORITHM])
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+def get_current_user(authorization: str = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    token = authorization.replace("Bearer ", "")
+    payload = decode_token(token)
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid token payload")
+    # Optionally fetch user info from auth-backend (for role)
+    try:
+        resp = requests.get(f"{AUTH_SERVICE_URL}/auth/me", headers={"Authorization": f"Bearer {token}"}, timeout=3)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=401, detail="User not found or inactive")
+        user = resp.json()
+        return user
+    except Exception:
+        raise HTTPException(status_code=401, detail="Auth service unreachable")
+
+def require_role(required_roles):
+    def role_checker(user=Depends(get_current_user)):
+        if isinstance(required_roles, str):
+            roles = [required_roles]
+        else:
+            roles = required_roles
+        # Accept both 'role' and 'is_admin' for backward compatibility
+        user_role = user.get("role")
+        is_admin = user.get("is_admin", False)
+        if user_role in roles or (is_admin and "Admin" in roles):
+            return user
+        raise HTTPException(status_code=403, detail="Insufficient role")
+    return role_checker
 
 from backend.core.module_manager import get_module_manager
 import sys
@@ -51,7 +106,43 @@ def get_conn():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+def init_db():
+    with get_conn() as conn:
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS products (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sku TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                category_id INTEGER,
+                supplier_id INTEGER,
+                unit TEXT NOT NULL,
+                barcode TEXT,
+                min_stock INTEGER DEFAULT 0,
+                is_active INTEGER DEFAULT 1,
+                is_sellable INTEGER DEFAULT 1,
+                created_at TEXT NOT NULL,
+                quantity INTEGER DEFAULT 0,
+                unit_price REAL DEFAULT 0.0,
+                unitCost REAL DEFAULT 0.0
+            )
+        ''')
+        
+        # init_db() içine ekle
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS inventory_receipts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_id TEXT UNIQUE NOT NULL,     -- örn: QC-2025-123
+                sku TEXT NOT NULL,
+                qty INTEGER NOT NULL,
+                unit_cost REAL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_inventory_receipts_doc ON inventory_receipts(doc_id)")
 
+        conn.commit()
 # --- DEMİRBAŞ (ASSET) TABLOSU OLUŞTURMA ---
 def init_asset_table():
     with get_conn() as conn:
@@ -102,13 +193,13 @@ class AssetUpdate(BaseModel):
 
 # --- ASSET CRUD ENDPOINTS ---
 @app.get("/inventory/assets", response_model=List[Asset])
-def list_assets():
+def list_assets(user=Depends(require_role(["Çalışan", "Manager", "Yönetici", "Admin"]))):
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM assets ORDER BY id ASC").fetchall()
     return [Asset(**dict(row)) for row in rows]
 
 @app.post("/inventory/assets", response_model=Asset)
-def create_asset(payload: AssetCreate):
+def create_asset(payload: AssetCreate, user=Depends(require_role(["Manager", "Yönetici", "Admin"]))):
     with get_conn() as conn:
         cur = conn.cursor()
         cur.execute(
@@ -124,7 +215,7 @@ def create_asset(payload: AssetCreate):
     return Asset(**dict(row))
 
 @app.get("/inventory/assets/{asset_id}", response_model=Asset)
-def get_asset(asset_id: int):
+def get_asset(asset_id: int, user=Depends(require_role(["Çalışan", "Manager", "Yönetici", "Admin"]))):
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM assets WHERE id = ?", (asset_id,)).fetchone()
     if not row:
@@ -132,7 +223,7 @@ def get_asset(asset_id: int):
     return Asset(**dict(row))
 
 @app.put("/inventory/assets/{asset_id}", response_model=Asset)
-def update_asset(asset_id: int, payload: AssetUpdate):
+def update_asset(asset_id: int, payload: AssetUpdate, user=Depends(require_role(["Manager", "Yönetici", "Admin"]))):
     with get_conn() as conn:
         cur = conn.cursor()
         # Build update query dynamically
@@ -153,7 +244,7 @@ def update_asset(asset_id: int, payload: AssetUpdate):
     return Asset(**dict(row))
 
 @app.delete("/inventory/assets/{asset_id}")
-def delete_asset(asset_id: int):
+def delete_asset(asset_id: int, user=Depends(require_role(["Yönetici", "Admin"]))):
     with get_conn() as conn:
         cur = conn.cursor()
         row = cur.execute("SELECT id FROM assets WHERE id = ?", (asset_id,)).fetchone()
@@ -179,6 +270,7 @@ class Product(BaseModel):
     created_at: str    # DB'de TEXT, şimdilik string olarak alıyoruz
     quantity: int
     unit_price: float = 0.0
+    unitCost: float = 0.0
     
 
 class QuantityUpdate(BaseModel):
@@ -200,6 +292,7 @@ class ProductCreate(BaseModel):
     is_sellable: bool = True
     quantity: int = 0
     unit_price: float = 0.0
+    unitCost: float = 0.0
 
 
 class ProductUpdate(BaseModel):
@@ -213,11 +306,11 @@ class ProductUpdate(BaseModel):
     is_active: Optional[bool] = None
     is_sellable: Optional[bool] = None
     unit_price: Optional[float] = None
-
+    unitCost: Optional[float] = None
 
 
 @app.get("/inventory/products", response_model=List[Product])
-def list_products(sellable_only: bool = False):
+def list_products(sellable_only: bool = False, user=Depends(require_role(["Çalışan", "Manager", "Yönetici", "Admin"]))):
     """
     products tablosundan kayıt çekip JSON döner.
     sellable_only=true ile sadece satılabilir ürünleri döner (POS için)
@@ -237,7 +330,8 @@ def list_products(sellable_only: bool = False):
                 is_sellable,
                 created_at,
                 quantity,
-                unit_price
+                unit_price,
+                unitCost
             FROM products
         """
         
@@ -263,6 +357,7 @@ def list_products(sellable_only: bool = False):
             created_at=row["created_at"],
             quantity=row["quantity"],
             unit_price=row["unit_price"] if "unit_price" in row.keys() else 0.0,
+            unit_cost=row["unitCost"] if "unitCost" in row.keys() else 0.0,
         )
         for row in rows
     ]
@@ -270,7 +365,7 @@ def list_products(sellable_only: bool = False):
 
 
 @app.post("/inventory/products", response_model=Product)
-def create_product(payload: ProductCreate):
+def create_product(payload: ProductCreate, user=Depends(require_role(["Manager", "Yönetici", "Admin"]))):
     """Create new product"""
     now = datetime.utcnow().isoformat()
     with get_conn() as conn:
@@ -281,11 +376,21 @@ def create_product(payload: ProductCreate):
             raise HTTPException(status_code=400, detail="SKU already exists")
         cur.execute(
             """
-            INSERT INTO products(sku, name, category_id, supplier_id, unit, barcode, min_stock, is_active, is_sellable, created_at, quantity, unit_price)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO products(
+                sku, name, category_id, supplier_id, unit, barcode,
+                min_stock, is_active, is_sellable, created_at,
+                quantity, unit_price, unitCost
+            )
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
-            (payload.sku, payload.name, payload.category_id, payload.supplier_id, payload.unit, 
-             payload.barcode, payload.min_stock, 1, 1 if payload.is_sellable else 0, now, payload.quantity, payload.unit_price),
+            (
+                payload.sku, payload.name, payload.category_id, payload.supplier_id,
+                payload.unit, payload.barcode, payload.min_stock,
+                1, 1 if payload.is_sellable else 0, now,
+                payload.quantity,
+                payload.unit_price,
+                payload.unitCost
+            ),
         )
         product_id = cur.lastrowid
         conn.commit()
@@ -310,11 +415,12 @@ def create_product(payload: ProductCreate):
         created_at=row["created_at"],
         quantity=row["quantity"],
         unit_price=row["unit_price"] if "unit_price" in row.keys() else 0.0,
+        unit_cost=row["unitCost"] if "unitCost" in row.keys() else 0.0,
     )
 
 
 @app.put("/inventory/products/{product_id}", response_model=Product)
-def update_product(product_id: int, payload: ProductUpdate):
+def update_product(product_id: int, payload: ProductUpdate, user=Depends(require_role(["Manager", "Yönetici", "Admin"]))):
     """Update product details (not quantity)"""
     with get_conn() as conn:
         cur = conn.cursor()
@@ -352,6 +458,9 @@ def update_product(product_id: int, payload: ProductUpdate):
         if payload.is_sellable is not None:
             updates.append("is_sellable = ?")
             params.append(int(payload.is_sellable))
+        if payload.unit_cost is not None:
+            updates.append("unitCost = ?")
+            params.append(payload.unit_cost)
         if payload.unit_price is not None:
             updates.append("unit_price = ?")
             params.append(payload.unit_price)
@@ -382,11 +491,12 @@ def update_product(product_id: int, payload: ProductUpdate):
         created_at=updated["created_at"],
         quantity=updated["quantity"],
         unit_price=updated["unit_price"] if "unit_price" in updated.keys() else 0.0,
+        unit_cost=row["unitCost"] if "unitCost" in row.keys() else 0.0,
     )
 
 
 @app.delete("/inventory/products/{product_id}")
-def delete_product(product_id: int):
+def delete_product(product_id: int, user=Depends(require_role(["Yönetici", "Admin"]))):
     """Delete product"""
     with get_conn() as conn:
         cur = conn.cursor()
@@ -400,7 +510,7 @@ def delete_product(product_id: int):
 
 
 @app.put("/inventory/products/{product_id}/quantity", response_model=Product)
-def update_product_quantity(product_id: int, payload: QuantityUpdate):
+def update_product_quantity(product_id: int, payload: QuantityUpdate, user=Depends(require_role(["Manager", "Yönetici", "Admin"]))):
     """
     Belirli ürünün quantity alanını günceller ve güncel ürünü döner.
     """
@@ -473,6 +583,63 @@ def update_product_quantity(product_id: int, payload: QuantityUpdate):
             logger.warning("Event publish failed (inventory.stock_adjusted): %s", exc)
     return product
 
+from pydantic import BaseModel
+
+class ReceiptIn(BaseModel):
+    docId: str          # QC inspection id
+    sku: str
+    qty: int
+    unitCost: float = 0.0
+
+@app.post("/inventory/receipts")
+def create_receipt(payload: ReceiptIn, user=Depends(require_role(["Manager", "Yönetici", "Admin"]))):
+    """
+    QC Onaylandı -> stok giriş (idempotent).
+    Aynı docId tekrar gelirse 200 dönüp 'alreadyApplied' true döner.
+    """
+    if payload.qty <= 0:
+        raise HTTPException(status_code=400, detail="qty must be positive")
+
+    now = datetime.utcnow().isoformat()
+
+    with get_conn() as conn:
+        cur = conn.cursor()
+
+        # idempotency: docId daha önce işlendi mi?
+        exists = cur.execute(
+            "SELECT id FROM inventory_receipts WHERE doc_id = ?",
+            (payload.docId,),
+        ).fetchone()
+        if exists:
+            return {"ok": True, "alreadyApplied": True}
+
+        # ürün bul
+        prod = cur.execute(
+            "SELECT id, quantity FROM products WHERE sku = ?",
+            (payload.sku,),
+        ).fetchone()
+        if not prod:
+            raise HTTPException(status_code=404, detail=f"Product not found for sku={payload.sku}")
+
+        product_id = prod["id"]
+        old_qty = prod["quantity"]
+        new_qty = old_qty + int(payload.qty)
+
+        # receipt kaydı
+        cur.execute(
+            "INSERT INTO inventory_receipts(doc_id, sku, qty, unit_cost, created_at) VALUES(?,?,?,?,?)",
+            (payload.docId, payload.sku, int(payload.qty), float(payload.unitCost or 0), now),
+        )
+
+        # stok güncelle
+        cur.execute("UPDATE products SET quantity = ? WHERE id = ?", (new_qty, product_id))
+        conn.commit()
+
+    # İstersen event publish de edebilirsin:
+    # inventory.stock_adjusted event'ini update_product_quantity gibi publish edebilirsin.
+    # Şimdilik minimal tuttum.
+
+    return {"ok": True, "alreadyApplied": False, "sku": payload.sku, "deltaQty": int(payload.qty), "newQty": new_qty}
 
 
 @app.get("/")

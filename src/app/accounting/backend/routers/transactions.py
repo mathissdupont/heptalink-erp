@@ -1,21 +1,30 @@
-# backend/routers/transactions.py
-
 from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database import get_db
 import models, schemas
 
+from auth_deps import require_role
+
 router = APIRouter(
     prefix="/transactions",
     tags=["transactions"],
 )
 
+# Rolleri burada sabitleyelim (istersen sonra ortak bir constants dosyasına alırız)
+READ_ROLES = ["Çalışan", "Employee", "Manager", "Yönetici", "Admin"]
+WRITE_ROLES = ["Manager", "Yönetici", "Admin"]
+DELETE_ROLES = ["Yönetici", "Admin"]
+
 
 # ---- TÜM İŞLEMLERİ GETİR ----
 @router.get("/", response_model=List[schemas.TransactionOut])
-def get_transactions(db: Session = Depends(get_db)):
+def get_transactions(
+    db: Session = Depends(get_db),
+    user=Depends(require_role(READ_ROLES)),
+):
     return (
         db.query(models.Transaction)
         .order_by(models.Transaction.id.desc())
@@ -28,6 +37,7 @@ def get_transactions(db: Session = Depends(get_db)):
 def create_transaction(
     transaction: schemas.TransactionCreate,
     db: Session = Depends(get_db),
+    user=Depends(require_role(WRITE_ROLES)),
 ):
     db_trans = models.Transaction(
         date=transaction.date,
@@ -49,6 +59,7 @@ def update_transaction(
     transaction_id: int,
     transaction: schemas.TransactionUpdate,
     db: Session = Depends(get_db),
+    user=Depends(require_role(WRITE_ROLES)),
 ):
     db_trans = (
         db.query(models.Transaction)
@@ -75,6 +86,7 @@ def update_transaction(
 def delete_transaction(
     transaction_id: int,
     db: Session = Depends(get_db),
+    user=Depends(require_role(DELETE_ROLES)),
 ):
     db_trans = (
         db.query(models.Transaction)

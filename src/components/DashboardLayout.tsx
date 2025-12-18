@@ -25,15 +25,15 @@ type DashboardLayoutProps = {
 };
 
 const menuItems = [
-  { href: "/admin/dashboard", label: "Genel Bakış", icon: LayoutDashboard },
+  { href: "/login", label: "Genel Bakış", icon: LayoutDashboard },
   { href: "/personnel", label: "Personel Yönetimi", icon: Users },
   { href: "/inventory", label: "Varlık & Stok", icon: Boxes },
   { href: "/accounting", label: "Muhasebe", icon: FileText },
   { href: "/sales", label: "Satış & POS", icon: ShoppingCart },
+  { href: "/quality", label: "Kalite Kontrol", icon: ShieldCheck },
   { href: "/crm", label: "CRM & Müşteri", icon: Handshake },
   { href: "/procurement", label: "Satın Alma", icon: FileStack },
   { href: "/maintenance", label: "Bakım Yönetimi", icon: Wrench },
-  { href: "/quality", label: "Kalite Kontrol", icon: ShieldCheck },
   { href: "/projects", label: "Proje Yönetimi", icon: FolderKanban },
   { href: "/documents", label: "Dokümanlar", icon: ClipboardList },
 ];

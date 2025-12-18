@@ -1,5 +1,5 @@
 "use client";
-
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import {
@@ -79,9 +79,9 @@ type SaleDetail = Sale & { items?: { name: string; quantity: number; unitPrice: 
 type InvoiceDetail = Invoice & { items?: { description: string; quantity: number; unitPrice: number; total: number; }[] };
 
 // ENV'den inventory API base url al
-const INVENTORY_API_URL = process.env.NEXT_PUBLIC_INVENTORY_API_URL || "http://127.0.0.1:5002";
-const SALES_API_URL = process.env.NEXT_PUBLIC_SALES_API_URL || "http://127.0.0.1:5003";
-const ACCOUNTING_API_URL = process.env.NEXT_PUBLIC_ACCOUNTING_API_URL || "http://127.0.0.1:5001";
+const INVENTORY_API_URL = process.env.NEXT_PUBLIC_INVENTORY_API_URL || "http://localhost:5002";
+const SALES_API_URL = process.env.NEXT_PUBLIC_SALES_API_URL || "http://localhost:5003";
+const ACCOUNTING_API_URL = process.env.NEXT_PUBLIC_ACCOUNTING_API_URL || "http://localhost:5001";
 
 // --- MOCK VERİLER ---
 
@@ -119,6 +119,63 @@ const KDV_PRESETS: Record<Category, number> = {
 };
 
 const SalesPage: React.FC = () => {
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    // --- YENİ STATE: Kullanıcı Bilgisi ---
+    const [currentUser, setCurrentUser] = useState<{ full_name?: string; username?: string } | null>(null);
+
+    // --- Kullanıcı bilgilerini çek ---
+    useEffect(() => {
+        fetchWithAuth(`${process.env.NEXT_PUBLIC_AUTH_API_URL || "http://localhost:5006"}/auth/me`)
+            .then(res => res.json())
+            .then(data => setCurrentUser(data))
+            .catch(err => console.error("Kullanıcı bilgisi alınamadı", err));
+    }, []);
+
+    const currentUrl = `${pathname}${searchParams?.toString() ? `?${searchParams.toString()}` : ""}`;
+
+    const getToken = () => {
+        if (typeof window === "undefined") return null;
+        return localStorage.getItem("token") || 
+            localStorage.getItem("admin_token") || 
+            localStorage.getItem("access_token"); // Bunu eklediğinden emin ol
+    };
+
+    const redirectToLogin = () => {
+    router.replace(`/login?returnTo=${encodeURIComponent(currentUrl)}`);
+    };
+    const authHeaders = (): Record<string, string> => {
+        const t = getToken();
+        return t ? { Authorization: `Bearer ${t}` } : {};
+    };
+
+    const fetchWithAuth = async (url: string, init: RequestInit = {}) => {
+    const token = getToken();
+    if (!token) {
+        redirectToLogin();
+        throw new Error("Not authenticated");
+    }
+
+    const res = await fetch(url, {
+        ...init,
+        headers: {
+            ...(init.headers as HeadersInit || {}),
+            Authorization: `Bearer ${token}`,
+        } as HeadersInit,
+    });
+
+    if (res.status === 401) {
+        // token bozuldu/expired olabilir
+        localStorage.removeItem("token");
+        localStorage.removeItem("admin_token");
+        localStorage.removeItem("access_token");
+        redirectToLogin();
+        throw new Error("Not authenticated");
+    }
+
+    return res;
+    };
     // --- STATE YÖNETİMİ ---
     const [activeTab, setActiveTab] = useState<SalesTab>("POS");
     const [selectedSaleId, setSelectedSaleId] = useState<string>("");
@@ -143,10 +200,29 @@ const SalesPage: React.FC = () => {
     const [selectedInvoice, setSelectedInvoice] = useState<InvoiceDetail | null>(null);
     const [showInvoiceModal, setShowInvoiceModal] = useState(false);
 
+
+    // Held carts: sayfa yenilenince kaybolmasın
+    useEffect(() => {
+    try {
+        const raw = localStorage.getItem("pos_held_carts");
+        const rawCounter = localStorage.getItem("pos_held_counter");
+        if (raw) setHeldCarts(JSON.parse(raw));
+        if (rawCounter) setHeldCartCounter(Number(rawCounter));
+    } catch {}
+    }, []);
+
+    useEffect(() => {
+    try {
+        localStorage.setItem("pos_held_carts", JSON.stringify(heldCarts));
+        localStorage.setItem("pos_held_counter", String(heldCartCounter));
+    } catch {}
+    }, [heldCarts, heldCartCounter]);
+
+
     const refreshSales = async () => {
     setLoadingSales(true);
     try {
-        const r = await fetch(`${SALES_API_URL}/api/sales?limit=50`);
+        const r = await fetchWithAuth(`${SALES_API_URL}/api/sales?limit=50`);
         if (!r.ok) throw new Error(await r.text());
 
         const d = (await r.json()) as BackendSale[];
@@ -175,7 +251,7 @@ const SalesPage: React.FC = () => {
     // Ürünleri inventory backend'den çek
     useEffect(() => {
         setLoadingProducts(true);
-        fetch(`${INVENTORY_API_URL}/inventory/products?sellable_only=true`)
+        fetchWithAuth(`${INVENTORY_API_URL}/inventory/products?sellable_only=true`)
             .then(res => res.json())
             .then((data) => {
                 // Map backend products to Product type
@@ -232,7 +308,7 @@ useEffect(() => {
     // Satış detayını backend'den çek
 const fetchSaleDetail = async (saleId: string) => {
   try {
-    const res = await fetch(`${SALES_API_URL}/api/sales/${saleId}`);
+    const res = await fetchWithAuth(`${SALES_API_URL}/api/sales/${saleId}`);
     if (!res.ok) throw new Error(await res.text());
     const data = await res.json();
 
@@ -275,20 +351,35 @@ const fetchSaleDetail = async (saleId: string) => {
 const refreshInvoices = async () => {
   setLoadingInvoices(true);
   try {
-    const res = await fetch(`${ACCOUNTING_API_URL}/invoices/`);
+    const res = await fetchWithAuth(`${SALES_API_URL}/api/invoices?limit=50`);
     if (!res.ok) throw new Error(await res.text());
     const data = await res.json();
 
-    const mapped: Invoice[] = (Array.isArray(data) ? data : []).map((inv: Record<string, unknown>) => ({
-      id: String(inv.id ?? inv.invoice_no ?? ""),
-      saleId: String(inv.sale_id ?? inv.saleId ?? inv.sale_code ?? ""),
-      date: String(inv.date ?? inv.issued_at ?? ""),
-      customer: String(inv.customer ?? inv.customer_name ?? "Misafir"),
-      amount: Number(inv.amount ?? inv.total_amount ?? 0),
-      type: (inv.type === "E-Fatura" || inv.type === "Normal") ? inv.type as "E-Fatura" | "Normal" : "Normal",
-      status: (inv.status === "Taslak" || inv.status === "Kesildi" || inv.status === "İptal") ? inv.status as InvoiceStatus : "Kesildi",
-    }));
+    type BackendInvoice = {
+      id: string | number;
+      invoice_no?: string | number;
+      date?: string;
+      customer_name?: string;
+      customer?: string;
+      amount?: number;
+      total_amount?: number;
+      sale_id?: string | number;
+      saleId?: string | number;
+      saleID?: string | number;
+      sale?: string | number;
+      type?: "E-Fatura" | "Normal";
+      status: InvoiceStatus;
+    };
 
+    const mapped: Invoice[] = (Array.isArray(data) ? data : []).map((inv: BackendInvoice) => ({
+      id: String(inv.id),
+      saleId: String(inv.sale_id ?? inv.saleId ?? inv.saleID ?? inv.sale ?? ""),
+      date: inv.date ?? "",
+      customer: inv.customer_name ?? inv.customer ?? "-",
+      amount: inv.amount ?? inv.total_amount ?? 0,
+      type: inv.type ?? "Normal",
+      status: inv.status ?? "Taslak"
+    }));
     setInvoices(mapped);
   } catch (e) {
     console.error("Invoice list fetch error:", e);
@@ -300,7 +391,7 @@ const refreshInvoices = async () => {
 
     // Fatura detayını backend'den çek
     const fetchInvoiceDetail = (invoiceId: string) => {
-        fetch(`${ACCOUNTING_API_URL}/invoices/${invoiceId}`)
+        fetchWithAuth(`${SALES_API_URL}/api/invoices/${invoiceId}`)
             .then(res => res.json())
             .then(data => { setSelectedInvoice(data); setShowInvoiceModal(true); })
             .catch(() => setShowInvoiceModal(false));
@@ -311,6 +402,44 @@ const refreshInvoices = async () => {
         setNotification(msg);
         setTimeout(() => setNotification(null), 3000);
     };
+
+
+   const handlePrintReceipt = async (saleId: string) => {
+    if (!saleId) return;
+    
+    try {
+        const token = getToken(); // LocalStorage'dan token'ı alan fonksiyonun
+        const res = await fetch(`${SALES_API_URL}/api/sales/${saleId}/invoice`, {
+            method: "GET",
+            headers: {
+                "Authorization": `Bearer ${token}`
+            }
+        });
+
+        if (res.status === 401) {
+            showNotification("❌ Yetkisiz erişim. Lütfen tekrar giriş yapın.");
+            return;
+        }
+
+        if (!res.ok) throw new Error("PDF oluşturulamadı");
+
+        // Gelen veriyi tarayıcıda indirilebilir dosyaya çevir
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `fatura-${saleId}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        a.remove();
+        
+        showNotification("✅ Fatura başarıyla indirildi.");
+    } catch (e) {
+        console.error("İndirme hatası:", e);
+        showNotification("❌ Fatura indirilirken bir hata oluştu.");
+    }
+};
 
     const handleAddToCart = (product: Product) => {
         const kdv = KDV_PRESETS[product.category] ?? 0.18;
@@ -336,7 +465,7 @@ const handleRefundSale = async () => {
     // Repo içinde "refund" aratıp doğru path’i netleştir:
     // ör: POST /api/sales/{id}/refund  veya POST /api/sales/refund/{id}
 
-    const res = await fetch(`${SALES_API_URL}/api/sales/${selectedSaleId}/refund`, {
+    const res = await fetchWithAuth(`${SALES_API_URL}/api/sales/${selectedSaleId}/refund`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason: "UI refund" }),
@@ -358,6 +487,12 @@ const handleRefundSale = async () => {
 
 const handleCompletePayment = async () => {
   if (cart.length === 0) return;
+  const token = getToken();
+  if (!token) {
+    showNotification("❌ Oturum süreniz dolmuş, lütfen tekrar giriş yapın.");
+    redirectToLogin();
+    return;
+  }
 
   try {
     // Backend'in beklediği payload: items[{product_id, quantity, unit_price}], payment_method, discount_amount, cashier
@@ -366,13 +501,14 @@ const handleCompletePayment = async () => {
         product_id: it.productId,
         quantity: it.quantity,
         unit_price: it.unitPrice,
+        product_name: it.name
       })),
       payment_method: paymentType,          // "Nakit" | "Cari" | "Kredi Kartı"
       discount_amount: discountAmount ?? 0,
-      cashier: "Demo User",
+      cashier: currentUser?.full_name || currentUser?.username || "Bilinmeyen Kasiyer",
     };
 
-    const res = await fetch(`${SALES_API_URL}/api/sales`, {
+    const res = await fetchWithAuth(`${SALES_API_URL}/api/sales`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -385,6 +521,8 @@ const handleCompletePayment = async () => {
 
     const data = await res.json();
     showNotification(`🎉 Satış oluşturuldu: ${data.sale_code} (${formatCurrency(data.total_amount)})`);
+    handlePrintReceipt(data.sale_id);
+
     await refreshSales();
     await refreshInvoices();
 
@@ -527,9 +665,19 @@ const handleCompletePayment = async () => {
                             </div>
                         </div>
                         <div className="p-6 border-t border-gray-200">
-                            <button onClick={() => window.open(`${ACCOUNTING_API_URL}/invoices/${selectedInvoice.id}/pdf`, '_blank')} className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-blue-200 active:scale-95">
-                                <Download size={16} /> PDF İndir
-                            </button>
+                        <button
+                        onClick={() => {
+                            if (!selectedInvoice?.saleId || Number.isNaN(Number(selectedInvoice.saleId))) {
+                            showNotification("❌ Bu faturada saleId yok.");
+                            return;
+                            }
+                            window.open(`${SALES_API_URL}/api/sales/${selectedInvoice.saleId}/invoice`, "_blank");
+                        }}
+                        className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl font-bold transition flex items-center justify-center gap-2"
+                        >
+                        <Download size={16} /> PDF İndir
+                        </button>
+
                             <button onClick={() => setShowInvoiceModal(false)} className="w-full text-gray-500 hover:bg-gray-100 py-2 rounded-xl font-medium transition">
                                 Kapat
                             </button>
@@ -608,7 +756,7 @@ const handleCompletePayment = async () => {
                             </div>
                             <div className="flex flex-wrap gap-2 text-xs">
                                 <span className="px-3 py-1.5 rounded-full bg-gray-50 border border-gray-200 text-gray-700 flex items-center gap-2">
-                                    <div className="w-2 h-2 bg-green-500 rounded-full"></div> Kasiyer: Demo User
+                                    <div className="w-2 h-2 bg-green-500 rounded-full"></div>Kasiyer: {currentUser?.full_name || "Yükleniyor..."}
                                 </span>
                             </div>
                         </div>
@@ -766,10 +914,31 @@ const handleCompletePayment = async () => {
                                 <div className="mt-6">
                                     <label className="block text-xs font-semibold text-gray-500 mb-2">Ödeme Yöntemi</label>
                                     <div className="grid grid-cols-3 gap-2">
-                                        <button className="border border-blue-500 bg-blue-50 text-blue-700 py-2 rounded-lg text-xs font-bold flex flex-col items-center gap-1"><CreditCard size={16} /> Kredi Kartı</button>
-                                        <button className="border border-gray-200 text-gray-600 py-2 rounded-lg text-xs font-medium hover:bg-gray-50 flex flex-col items-center gap-1"><Banknote size={16} /> Nakit</button>
-                                        <button className="border border-gray-200 text-gray-600 py-2 rounded-lg text-xs font-medium hover:bg-gray-50 flex flex-col items-center gap-1"><Wallet size={16} /> Cari</button>
+                                    <button
+                                        onClick={() => setPaymentType("Kredi Kartı")}
+                                        className={`border py-2 rounded-lg text-xs font-bold flex flex-col items-center gap-1
+                                        ${paymentType === "Kredi Kartı" ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}
+                                    >
+                                        <CreditCard size={16} /> Kredi Kartı
+                                    </button>
+
+                                    <button
+                                        onClick={() => setPaymentType("Nakit")}
+                                        className={`border py-2 rounded-lg text-xs font-bold flex flex-col items-center gap-1
+                                        ${paymentType === "Nakit" ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}
+                                    >
+                                        <Banknote size={16} /> Nakit
+                                    </button>
+
+                                    <button
+                                        onClick={() => setPaymentType("Cari")}
+                                        className={`border py-2 rounded-lg text-xs font-bold flex flex-col items-center gap-1
+                                        ${paymentType === "Cari" ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}
+                                    >
+                                        <Wallet size={16} /> Cari
+                                    </button>
                                     </div>
+
                                 </div>
                             </div>
                             <div className="space-y-2">
@@ -783,6 +952,35 @@ const handleCompletePayment = async () => {
                                     </button>
                                 </div>
                             </div>
+                            {/* BEKLEMEDEKİ SEPETLER LİSTESİ */}
+                                    {heldCarts.length > 0 && (
+                                    <div className="mt-3 bg-white rounded-xl border border-gray-200 p-3">
+                                        <div className="text-xs font-bold text-gray-500 uppercase mb-2">
+                                        Beklemedeki Sepetler
+                                        </div>
+
+                                        <div className="space-y-2">
+                                        {heldCarts.map((h) => (
+                                            <button
+                                            key={h.id}
+                                            onClick={() => handleRestoreHeldCart(h.id)}
+                                            className="w-full flex items-center justify-between p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
+                                            >
+                                            <div className="text-left">
+                                                <div className="text-sm font-semibold text-gray-800">
+                                                Sepet #{h.id} • {h.paymentType}
+                                                </div>
+                                                <div className="text-xs text-gray-500">
+                                                {h.note ?? `${h.cart.length} kalem`}
+                                                </div>
+                                            </div>
+
+                                            <span className="text-xs font-bold text-blue-600">Geri Yükle</span>
+                                            </button>
+                                        ))}
+                                        </div>
+                                    </div>
+                                    )}
                         </div>
                     </div>
                 </section>
@@ -865,7 +1063,14 @@ const handleCompletePayment = async () => {
                                 </div>
                             </div>
                             <div className="mt-4 grid grid-cols-2 gap-3">
-                                <button className="flex items-center justify-center gap-2 border border-gray-300 text-gray-700 py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-50"><Printer size={16} /> Fiş Yazdır</button>
+                                <button
+                                onClick={() => handlePrintReceipt(selectedSaleId)}
+                                disabled={!selectedSaleId}
+                                className="flex items-center justify-center gap-2 border border-gray-300 text-gray-700 py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                <Printer size={16} /> Fiş Yazdır
+                                </button>
+
                                   <button
                                     onClick={handleRefundSale}
                                     disabled={!selectedSaleId || selectedSaleMock.status !== "Tamamlandı"}
@@ -913,8 +1118,24 @@ const handleCompletePayment = async () => {
                                             <td className="px-4 py-3 text-xs">{inv.type}</td>
                                             <td className="px-4 py-3"><span className={getInvoiceStatusClasses(inv.status)}>{inv.status}</span></td>
                                             <td className="px-4 py-3 text-right">
-                                                <button className="text-gray-400 hover:text-red-500 transition" onClick={() => window.open(`${ACCOUNTING_API_URL}/invoices/${inv.id}/pdf`, '_blank')}><Download size={16} /></button>
+                                            <button
+                                            className="text-gray-400 hover:text-red-500 transition"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+
+                                                if (!inv.saleId || Number.isNaN(Number(inv.saleId))) {
+                                                showNotification("❌ Bu faturada saleId yok (invoice mapping düzelt).");
+                                                return;
+                                                }
+
+                                                window.open(`${SALES_API_URL}/api/sales/${inv.saleId}/invoice`, "_blank");
+                                            }}
+                                            >
+                                            <Download size={16} />
+                                            </button>
+
                                             </td>
+
                                         </tr>
                                     ))}
                                 </tbody>

@@ -3,6 +3,7 @@ from typing import List, Dict, Any
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+from sympy import pretty
 
 from database import get_db
 import models
@@ -18,6 +19,16 @@ router = APIRouter(prefix="/events", tags=["events"])
 _manager = get_module_manager()
 _accounting = _manager.get_module_by_name("accounting") if _manager else None
 ACCOUNTING_MODULE_ID = _accounting["id"] if _accounting else None
+
+
+def _pretty_reason(r: str) -> str:
+    m = {
+        "manual_adjustment": "Manuel düzeltme",
+        "sale": "Satış",
+        "refund": "İade",
+        "purchase": "Satın alma",
+    }
+    return m.get(r, r.replace("_", " ").title())
 
 
 def _process_sales_invoice_created(event: Dict[str, Any], db: Session) -> None:
@@ -58,13 +69,21 @@ def _process_sales_invoice_refunded(event: Dict[str, Any], db: Session) -> None:
 
 def _process_inventory_stock_adjusted(event: Dict[str, Any], db: Session) -> None:
     data = event.get("eventData") or {}
+    # ✅ Satış / iade kaynaklı stok hareketlerini muhasebeye "Inventory" olarak yazma.
+    # Çünkü gelir/gider zaten Sales event'inden geliyor.
+    doc_type = (data.get("docType") or "").upper()
+    reason = (data.get("reason") or "").lower()
+
+    if doc_type in {"SALE", "SALES", "REFUND"} or reason.startswith("sales"):
+        return
     delta = float(data.get("deltaQty", 0))
     unit_cost = float(data.get("unitCost", 0) or 0)
     amount = abs(delta) * unit_cost
     reason = data.get("reason") or "inventory_adjustment"
     doc = data.get("docId") or ""
     sku = data.get("sku") or ""
-    desc = f"Inventory {reason} sku={sku} doc={doc}".strip()
+    pretty = _pretty_reason(reason)
+    desc = f"Stok hareketi: {pretty} • SKU: {sku} • Belge: {doc}"
     tx_type = "expense" if delta < 0 else "income"
 
     db_trans = models.Transaction(

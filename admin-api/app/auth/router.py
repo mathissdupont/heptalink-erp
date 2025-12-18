@@ -33,6 +33,7 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)):
         hashed_password=hash_password(payload.password),
         is_active=payload.is_active,
         is_superuser=payload.is_superuser,
+        role=payload.role or "employee",
     )
     db.add(user)
     db.commit()
@@ -56,6 +57,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         "sub": str(user.id),
         "email": user.email,
         "is_superuser": user.is_superuser,
+        "role": user.role,
     }
 
     access_token = create_access_token(

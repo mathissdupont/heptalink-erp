@@ -40,6 +40,12 @@ services:
       - INVENTORY_SERVICE_URL=http://backend:5002
       - ACCOUNTING_SERVICE_URL=http://backend:5001
       - SALES_SERVICE_URL=http://backend:5003
+      - QUALITY_SERVICE_URL=http://backend:5004
+      - MAINTENANCE_SERVICE_URL=http://backend:5005
+      - AUTH_SERVICE_URL=http://backend:5006
+      - PROCUREMENT_SERVICE_URL=http://backend:5007
+      - PROJECTS_SERVICE_URL=http://backend:5008
+      
 
       - JWT_SECRET=super-secret-jwt-key-change-this-in-production
     volumes:

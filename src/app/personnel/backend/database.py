@@ -274,6 +274,22 @@ class PersonnelDB:
             self._connection.close()
             self._connection = None
             logger.info("✅ Database connection closed")
+    
+        def migrate_add_role_column(self):
+            import sqlite3
+            db_path = DB_PATH if 'DB_PATH' in globals() else 'db/personnel.db'
+            conn = sqlite3.connect(db_path)
+            try:
+                cur = conn.cursor()
+                cur.execute("PRAGMA table_info(users)")
+                columns = [row[1] for row in cur.fetchall()]
+                if 'role' not in columns:
+                    cur.execute("ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'employee'")
+                    conn.commit()
+            except Exception as e:
+                print(f"[MIGRATION] Could not add 'role' column: {e}")
+            finally:
+                conn.close()
 
 
 def get_personnel_db() -> PersonnelDB:

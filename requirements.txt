@@ -35,3 +35,18 @@ pytz==2024.2
 
 # Development
 watchfiles==1.0.3
+
+# Testing
+pytest==7.4.0
+
+# Optional Integrations
+sympy==1.12
+boto3==1.28.39
+
+#JWT Authentication
+# fastapi-jwt-auth==2.4.0  # Removed: not available on PyPI for this version
+passlib==1.7.4
+email-validator==2.3.0
+python-multipart==0.0.20
+PyJWT
+requests

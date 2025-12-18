@@ -81,6 +81,28 @@ type Shift = {
 type ShiftPeriod = 'morning' | 'evening' | 'night';
 
 export default function PersonnelPage() {
+
+  const getToken = () =>
+  typeof window === "undefined"
+    ? null
+    : (localStorage.getItem("token") || localStorage.getItem("admin_token"));
+
+  async function fetchWithAuth(input: RequestInfo, init: RequestInit = {}) {
+    const token = getToken();
+    const headers = new Headers(init.headers || {});
+    if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+
+    const res = await fetch(input, { ...init, headers });
+    if (res.status === 401) {
+      // login'e at + geri dönüş için redirect paramı koy
+      const returnTo = encodeURIComponent(window.location.pathname);
+      window.location.href = `/login?returnTo=${returnTo}`;
+      throw new Error("Unauthorized");
+    }
+    return res;
+  }
+
 // Backend Personnel servisi çağrısı
 const RAW = process.env.NEXT_PUBLIC_PERSONNEL_API_URL || 'http://localhost:5000';
 const API_BASE = RAW.endsWith('/api/personnel')
@@ -111,10 +133,11 @@ const API_BASE = RAW.endsWith('/api/personnel')
   // Fetch employees from API
   const fetchEmployees = async () => {
     try {
-      const res = await fetch(`${API_BASE}/employees`, {
+      const res = await fetchWithAuth(`${API_BASE}/employees`, {
         cache: 'no-store',
         next: { revalidate: 0 }
       });
+
       const response = await res.json();
       const data: ApiEmployee[] = response.data || [];
       
@@ -141,7 +164,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
   // Fetch stats from API
   const fetchStats = async () => {
     try {
-      const res = await fetch(`${API_BASE}/employees/stats`);
+      const res = await fetchWithAuth(`${API_BASE}/employees/stats`);
       const response = await res.json();
       const data = response.data || response;
       setStats(data);
@@ -168,7 +191,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
   const fetchShifts = async () => {
     try {
       const qs = shiftStartDate && shiftEndDate ? `?startDate=${encodeURIComponent(shiftStartDate)}&endDate=${encodeURIComponent(shiftEndDate)}` : '';
-      const res = await fetch(`${API_BASE}/shifts${qs}`);
+      const res = await fetchWithAuth(`${API_BASE}/shifts${qs}`);
       const response = await res.json();
       const items: ApiShift[] = response.data || [];
 
@@ -225,7 +248,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
   // Fetch leaves from API
   const fetchLeaves = async () => {
     try {
-      const res = await fetch(`${API_BASE}/leaves`);
+      const res = await fetchWithAuth(`${API_BASE}/leaves`);
       const response = await res.json();
       const data: ApiLeave[] = response.data || [];
       setLeaves(data.map((leave) => ({
@@ -246,7 +269,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
   // Fetch active shift presets
   const fetchPresets = async () => {
     try {
-      const res = await fetch(`${API_BASE}/presets?activeOnly=true`);
+      const res = await fetchWithAuth(`${API_BASE}/presets?activeOnly=true`);
       const response = await res.json();
       const data = response.data || [];
       setPresets(data);
@@ -259,7 +282,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
   const createPreset = async () => {
     if (!newPreset.name) return alert('Şablon adı zorunlu');
     try {
-      const res = await fetch(`${API_BASE}/presets`, {
+      const res = await fetchWithAuth(`${API_BASE}/presets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newPreset)
@@ -276,7 +299,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
 
   const togglePresetActive = async (presetId: number, currentActive: boolean) => {
     try {
-      const res = await fetch(`${API_BASE}/presets/${presetId}/toggle`, {
+      const res = await fetchWithAuth(`${API_BASE}/presets/${presetId}/toggle`, {
         method: 'PUT'
       });
       if (!res.ok) {
@@ -292,7 +315,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
   const deletePreset = async (presetId: number) => {
     if (!confirm('Bu şablonu silmek istediğinize emin misiniz?')) return;
     try {
-      const res = await fetch(`${API_BASE}/presets/${presetId}`, { method: 'DELETE' });
+      const res = await fetchWithAuth(`${API_BASE}/presets/${presetId}`, { method: 'DELETE' });
       if (!res.ok) {
         const j = await res.json();
         return alert(j?.message || 'Şablon silinemedi');
@@ -306,7 +329,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
   const createManualShift = async () => {
     if (!manualShift.employeeId || !manualShift.date) return alert('Çalışan ve tarih zorunlu');
     try {
-      const res = await fetch(`${API_BASE}/shifts`, {
+      const res = await fetchWithAuth(`${API_BASE}/shifts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -362,7 +385,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
       };
 
       const url = selectedEmployee ? `${API_BASE}/employees/${selectedEmployee.id}` : `${API_BASE}/employees`;
-      const res = await fetch(url, {
+      const res = await fetchWithAuth(url, {
         method: selectedEmployee ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -387,7 +410,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
   const handleDeleteEmployee = async (id: number) => {
     if (confirm('Bu personeli silmek istediğinize emin misiniz?')) {
       try {
-        const res = await fetch(`${API_BASE}/employees/${id}`, { method: 'DELETE' });
+        const res = await fetchWithAuth(`${API_BASE}/employees/${id}`, { method: "DELETE" });
         if (res.ok) {
           await fetchEmployees();
           await fetchStats();
@@ -423,7 +446,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
 
       const typeMap: Record<string, string> = { 'Yıllık': 'ANNUAL', 'Hastalık': 'SICK', 'Mazeret': 'UNPAID' };
       
-      const res = await fetch(`${API_BASE}/api/personnel/leaves`, {
+      const res = await fetchWithAuth(`${API_BASE}/leaves`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -451,7 +474,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
     try {
       const statusMap: Record<string, string> = { 'Onaylandı': 'APPROVED', 'Reddedildi': 'REJECTED' };
       
-      const res = await fetch(`${API_BASE}/api/personnel/leaves/${id}`, {
+      const res = await fetchWithAuth(`${API_BASE}/leaves/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -474,7 +497,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
     if (!confirm('Bu izni iptal etmek istediğinize emin misiniz?')) return;
     
     try {
-      const res = await fetch(`${API_BASE}/api/personnel/leaves/${id}`, {
+      const res = await fetchWithAuth(`${API_BASE}/leaves/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -864,7 +887,7 @@ const API_BASE = RAW.endsWith('/api/personnel')
                           setAutoPlanLoading(true);
                           setAutoPlanResult(null);
                           try {
-                            const res = await fetch(`${API_BASE}/shifts/auto-plan`, {
+                            const res = await fetchWithAuth(`${API_BASE}/shifts/auto-plan`, {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({ presetId: selectedPresetId, startDate: autoPlanStart, endDate: autoPlanEnd, onlyShiftWorkers: true })

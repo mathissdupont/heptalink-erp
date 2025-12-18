@@ -1,3 +1,53 @@
+# NOTE: All endpoints are now protected by JWT authentication and role-based access control.
+import os
+import jwt
+import requests
+from fastapi import Header, Depends, HTTPException
+
+AUTH_SECRET_KEY = os.getenv("JWT_SECRET", "super-secret-jwt-key-change-this-in-production")
+AUTH_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+
+# Local dev: auth servis 5006
+AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL", "http://backend:5006")
+
+def decode_token(token: str) -> dict:
+    try:
+        payload = jwt.decode(token, AUTH_SECRET_KEY, algorithms=[AUTH_ALGORITHM])
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+def get_current_user(authorization: str = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    token = authorization.replace("Bearer ", "")
+    payload = decode_token(token)
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid token payload")
+    try:
+        resp = requests.get(f"{AUTH_SERVICE_URL}/auth/me", headers={"Authorization": f"Bearer {token}"}, timeout=3)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=401, detail="User not found or inactive")
+        user = resp.json()
+        return user
+    except Exception:
+        raise HTTPException(status_code=401, detail="Auth service unreachable")
+
+def require_role(required_roles):
+    def role_checker(user=Depends(get_current_user)):
+        if isinstance(required_roles, str):
+            roles = [required_roles]
+        else:
+            roles = required_roles
+        user_role = user.get("role")
+        is_admin = user.get("is_admin", False)
+        if user_role in roles or (is_admin and "Admin" in roles):
+            return user
+        raise HTTPException(status_code=403, detail="Insufficient role")
+    return role_checker
 from datetime import datetime
 from typing import List, Optional
 import httpx
@@ -42,7 +92,7 @@ INVENTORY_URL = os.getenv(
 
 
 @app.get("/")
-def root():
+def root(user=Depends(require_role(["Çalışan", "Manager", "Yönetici", "Admin"]))):
     """Root endpoint - Sales API info"""
     return {
         "service": "sales-backend",
@@ -57,11 +107,15 @@ def root():
     }
 
 
-def _fetch_inventory_products() -> list:
-    """Fetch products from Inventory service."""
+def _fetch_inventory_products(token: str) -> list:
+    """Fetch products from Inventory service with Auth."""
     url = f"{INVENTORY_URL.rstrip('/')}/inventory/products"
     try:
-        req = Request(url, headers={"Accept": "application/json"})
+        # Header'a Authorization ekledik
+        req = Request(url, headers={
+            "Accept": "application/json",
+            "Authorization": f"Bearer {token}" 
+        })
         with urlopen(req, timeout=5) as resp:
             data = resp.read().decode("utf-8")
             return json.loads(data)
@@ -77,7 +131,7 @@ def _fetch_inventory_products() -> list:
 
 
 @app.get("/api/products")
-def list_products(sellable_only: bool = True):
+def list_products(sellable_only: bool = True, user=Depends(require_role(["Çalışan", "Manager", "Yönetici", "Admin"]))):
     """Proxy endpoint: returns products from Inventory module.
     
     sellable_only=true (default): Sadece satılabilir ve stokta olan ürünleri döner (POS için)
@@ -94,6 +148,7 @@ def list_products(sellable_only: bool = True):
 
 
 
+@app.get("/api/sales/{sale_id}/invoice")
 @app.get("/api/sales/{sale_id}/invoice")
 def download_invoice(sale_id: int, db: Session = Depends(get_db)):
     # Satış + kalemleri çek
@@ -143,8 +198,9 @@ def download_invoice(sale_id: int, db: Session = Depends(get_db)):
         if y < 80:  # yeni sayfa
             p.showPage()
             y = height - 50
+        item_display_name = getattr(it, 'product_name', None) or f"Product #{it.product_id}"
 
-        p.drawString(50, y, f"Product #{it.product_id}")
+        p.drawString(50, y, item_display_name)
         p.drawRightString(300, y, f"{it.unit_price:.2f}")
         p.drawRightString(350, y, str(it.quantity))
         p.drawRightString(430, y, f"{it.line_total:.2f}")
@@ -197,6 +253,7 @@ class SaleItemIn(BaseModel):
     product_id: int
     quantity: int
     unit_price: float
+    product_name: Optional[str] = "Ürün"
 
 
 class CreateSaleRequest(BaseModel):
@@ -259,7 +316,7 @@ class InvoiceOut(BaseModel):
 
 
 @app.post("/api/sales/{sale_id}/refund", response_model=SaleOut)
-def refund_sale(sale_id: int, db: Session = Depends(get_db)):
+def refund_sale(sale_id: int, db: Session = Depends(get_db), user=Depends(require_role(["Manager", "Yönetici", "Admin"]))):
     # Satışı bul
     sale = db.query(models.Sale).filter(models.Sale.id == sale_id).first()
     if not sale:
@@ -273,6 +330,51 @@ def refund_sale(sale_id: int, db: Session = Depends(get_db)):
 
     # Şimdilik sadece statüyü değiştir (stok işi sonra)
     sale.status = "İade Edildi"
+# Şimdilik sadece statüyü değiştir (stok işi sonra)
+
+    # --- satışa ait invoice kaydını bul ve iptal et (sales db) ---
+    inv = db.query(models.Invoice).filter(models.Invoice.sale_id == sale.id).first()
+    if inv:
+        inv.status = "İptal"
+
+    # --- Inventory stoklarını 1 kez çek ---
+    inv_products = _fetch_inventory_products()
+    inv_qty_by_id = {int(p["id"]): int(p.get("quantity", 0)) for p in inv_products}
+
+    # --- Sale items'ları çek ve stokları geri ekle ---
+    items = db.query(models.SaleItem).filter(models.SaleItem.sale_id == sale.id).all()
+
+    for it in items:
+        current_qty = inv_qty_by_id.get(int(it.product_id), 0)
+        new_qty = current_qty + int(it.quantity)
+
+        try:
+            url = f"{INVENTORY_URL.rstrip('/')}/inventory/products/{it.product_id}/quantity"
+            body = json.dumps({
+                "quantity": new_qty,
+                "reason": f"Sales Refund - {sale.sale_code}",
+                "docType": "REFUND",
+                "docId": str(sale.id)
+            }).encode("utf-8")
+
+            req = Request(
+                url,
+                data=body,
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                method="PUT"
+            )
+            with urlopen(req, timeout=5) as resp:
+                resp.read()
+
+            inv_qty_by_id[int(it.product_id)] = new_qty
+            logger.info(f"✅ Refund stok iadesi: Ürün {it.product_id}, {current_qty} → {new_qty}")
+        except HTTPError as e:
+            logger.error("Inventory HTTP error %s: %s", e.code, e.reason)
+            raise HTTPException(status_code=502, detail="Inventory service unavailable")
+        except URLError as e:
+            logger.error("Inventory URL error: %s", e.reason)
+            raise HTTPException(status_code=502, detail="Inventory service unavailable")
+
 
     db.commit()
     db.refresh(sale)
@@ -281,12 +383,14 @@ def refund_sale(sale_id: int, db: Session = Depends(get_db)):
     try:
         if SALES_MODULE_ID:
             now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+            invoice_code = inv.invoice_code if inv else None
             _manager.publish_event(
                 source_module_id=SALES_MODULE_ID,
                 event_type="sales.invoice_refunded",
                 event_data={
                     "saleId": sale.id,
                     "saleCode": sale.sale_code,
+                    "invoiceCode": invoice_code,
                     "total": -float(sale.total_amount),  # Negative for refund
                     "currency": "TRY",
                     "refundedAt": now_str,
@@ -301,7 +405,7 @@ def refund_sale(sale_id: int, db: Session = Depends(get_db)):
     return sale
 
 @app.get("/api/sales", response_model=List[SaleOut])
-def list_sales(limit: int = 50, db: Session = Depends(get_db)):
+def list_sales(limit: int = 50, db: Session = Depends(get_db), user=Depends(require_role(["Çalışan", "Manager", "Yönetici", "Admin"]))):
     sales = (
         db.query(models.Sale)
         .order_by(models.Sale.id.desc())
@@ -312,7 +416,7 @@ def list_sales(limit: int = 50, db: Session = Depends(get_db)):
 
 
 @app.get("/api/sales/{sale_id}", response_model=SaleDetailOut)
-def get_sale_detail(sale_id: str, db: Session = Depends(get_db)):
+def get_sale_detail(sale_id: str, db: Session = Depends(get_db), user=Depends(require_role(["Çalışan", "Manager", "Yönetici", "Admin"]))):
     # Eğer sale_id tamamen rakamsa id ile, değilse sale_code ile arama yap
     if sale_id.isdigit():
         sale = db.query(models.Sale).filter(models.Sale.id == int(sale_id)).first()
@@ -323,10 +427,21 @@ def get_sale_detail(sale_id: str, db: Session = Depends(get_db)):
     return sale
 
 
+# 2. ANA ENDPOINT: Header yakalama ve Token forwarding eklendi
 @app.post("/api/sales", response_model=CreateSaleResponse)
-async def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db)):
+async def create_sale(
+    payload: CreateSaleRequest, 
+    db: Session = Depends(get_db), 
+    authorization: str = Header(None), # Frontend'den gelen token'ı yakalar
+    user=Depends(require_role(["Manager", "Yönetici", "Admin"]))
+):
     if not payload.items:
         raise HTTPException(status_code=400, detail="Sepet boş")
+
+    # Gelen "Bearer eyJ..." string'inden sadece token kısmını al
+    token = ""
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.replace("Bearer ", "")
 
     # Ara toplam hesapla
     subtotal = 0.0
@@ -337,9 +452,8 @@ async def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db))
 
     total = max(0.0, subtotal - payload.discount_amount)
 
-    # Satış kaydı
+    # Satış kaydı (Local DB)
     now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-
     sale = models.Sale(
         sale_code="",
         date_time=now_str,
@@ -350,13 +464,14 @@ async def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db))
     )
     db.add(sale)
     db.flush()  # sale.id üretildi
-    # Inventory stoklarını 1 kez çek
-    inv_products = _fetch_inventory_products()  # GET /inventory/products
+
+    # --- DÜZELTME: Inventory stoklarını token ile çekiyoruz ---
+    inv_products = _fetch_inventory_products(token)
     inv_qty_by_id = {int(p["id"]): int(p.get("quantity", 0)) for p in inv_products}
-    # S000123 formatında kod
+
     sale.sale_code = f"S{sale.id:06d}"
 
-    # Satıştan sonra fatura kaydı oluştur
+    # Fatura kaydı (Local DB)
     invoice = models.Invoice(
         invoice_code=f"INV-{sale.id:06d}",
         sale_id=sale.id,
@@ -368,19 +483,19 @@ async def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db))
     )
     db.add(invoice)
 
-    # Kalemleri ekle ve stok düşür
+    # Kalemleri ekle ve Inventory'den stok düşür
     for item in payload.items:
         line_total = item.quantity * item.unit_price
         si = models.SaleItem(
             sale_id=sale.id,
             product_id=item.product_id,
+            product_name=item.product_name,
             quantity=item.quantity,
             unit_price=item.unit_price,
             line_total=line_total,
         )
         db.add(si)
 
-        # Inventory'den stok düşür (liste üzerinden qty bulup yeni qty yaz)
         current_qty = inv_qty_by_id.get(int(item.product_id))
         if current_qty is None:
             raise HTTPException(status_code=400, detail=f"Ürün bulunamadı (inventory): {item.product_id}")
@@ -389,9 +504,10 @@ async def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db))
         if new_qty < 0:
             raise HTTPException(status_code=400, detail=f"Yetersiz stok (Ürün {item.product_id})")
 
+        # --- DÜZELTME: Stok güncelleme isteğine Authorization Header eklendi ---
         try:
             url = f"{INVENTORY_URL.rstrip('/')}/inventory/products/{item.product_id}/quantity"
-            body = json.dumps({
+            body_data = json.dumps({
                 "quantity": new_qty,
                 "reason": f"Sales - Invoice {sale.sale_code}",
                 "docType": "SALE",
@@ -400,32 +516,31 @@ async def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db))
 
             req = Request(
                 url,
-                data=body,
-                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                data=body_data,
+                headers={
+                    "Content-Type": "application/json", 
+                    "Accept": "application/json",
+                    "Authorization": f"Bearer {token}" # <--- KRİTİK DÜZELTME
+                },
                 method="PUT"
             )
             with urlopen(req, timeout=5) as resp:
                 resp.read()
 
-            # aynı satışta aynı üründen tekrar düşerse doğru hesaplasın
             inv_qty_by_id[int(item.product_id)] = new_qty
-
             logger.info(f"✅ Stok güncellendi: Ürün {item.product_id}, {current_qty} → {new_qty}")
+            
         except HTTPError as e:
             logger.error("Inventory HTTP error %s: %s", e.code, e.reason)
-            raise HTTPException(status_code=502, detail="Inventory service unavailable")
-        except URLError as e:
-            logger.error("Inventory URL error: %s", e.reason)
-            raise HTTPException(status_code=502, detail="Inventory service unavailable")
-
-
-        logger.info(
-            f"✅ Stok güncellendi: Ürün {item.product_id}, {current_qty} → {new_qty}"
-        )
-
+            raise HTTPException(status_code=502, detail="Inventory service auth failure or error")
+        except Exception as e:
+            logger.error("Inventory update failed: %s", e)
+            raise HTTPException(status_code=502, detail="Inventory update communication failed")
 
     db.commit()
     db.refresh(sale)
+
+    # Event publish (Accounting vb. için)
     try:
         if SALES_MODULE_ID:
             _manager.publish_event(
@@ -436,26 +551,13 @@ async def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db))
                     "invoiceCode": invoice.invoice_code,
                     "saleId": sale.id,
                     "saleCode": sale.sale_code,
-                    "customerId": None,
                     "total": float(sale.total_amount),
-                    "currency": "TRY",
                     "issuedAt": now_str,
-                    "lines": [
-                        {
-                            "sku": str(item.product_id),
-                            "qty": item.quantity,
-                            "unitPrice": item.unit_price,
-                            "lineTotal": item.quantity * item.unit_price,
-                        }
-                        for item in payload.items
-                    ],
                 },
                 target_module_id=ACCOUNTING_MODULE_ID,
             )
-        else:
-            logger.warning("Sales module id missing; event not published")
     except Exception as exc:
-        logger.warning("Event publish failed (sales.invoice_created): %s", exc)
+        logger.warning("Event publish failed: %s", exc)
 
     return CreateSaleResponse(
         sale_id=sale.id,
@@ -464,7 +566,7 @@ async def create_sale(payload: CreateSaleRequest, db: Session = Depends(get_db))
     )
 
 @app.get("/api/invoices", response_model=List[InvoiceOut])
-def list_invoices(db: Session = Depends(get_db)):
+def list_invoices(db: Session = Depends(get_db), user=Depends(require_role(["Çalışan", "Manager", "Yönetici", "Admin"]))):
     invoices = (
         db.query(models.Invoice)
         .order_by(models.Invoice.id.desc())

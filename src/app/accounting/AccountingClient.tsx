@@ -5,6 +5,7 @@ const API_URL =
   process.env.NEXT_PUBLIC_ACCOUNTING_API_URL ?? "/api/accounting";
 
 import React, { useEffect, useState } from "react";
+import { useRouter, usePathname } from "next/navigation";
 
 import {
   TrendingUp,
@@ -102,6 +103,23 @@ function exportTransactionsToCSV(
 }
 
 export default function AccountingClient() {
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const getToken = () =>
+    (typeof window !== "undefined" &&
+      (localStorage.getItem("token") || localStorage.getItem("admin_token"))) ||
+    null;
+
+  const authHeaders = (): Record<string, string> => {
+    const t = getToken();
+    return t ? { Authorization: `Bearer ${t}` } : {};
+  };
+
+  const redirectToLogin = () => {
+    router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+  };
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -140,7 +158,15 @@ function toBackendType(t: UiTxType): "income" | "expense" {
       const res = await fetch(`${API_URL}/transactions`, {
         method: "GET",
         cache: "no-store",
+        headers: {
+          ...authHeaders(),
+        },
       });
+
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
       if (!res.ok) throw new Error("GET /api/accounting/transactions failed");
       const data = await res.json();
       const normalized = Array.isArray(data)
@@ -155,8 +181,14 @@ function toBackendType(t: UiTxType): "income" | "expense" {
   };
 
   useEffect(() => {
+    const t = getToken();
+    if (!t) {
+      redirectToLogin();
+      return;
+    }
     loadTransactions();
   }, []);
+
 
   const [formData, setFormData] = useState({
     type: "Gelir",
@@ -185,7 +217,16 @@ function toBackendType(t: UiTxType): "income" | "expense" {
       const res = await fetch(`${API_URL}/invoices/`, {
         method: "GET",
         cache: "no-store",
+        headers: {
+          ...authHeaders(),
+        },
       });
+
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
+
 
       if (!res.ok) {
         console.error("GET /invoices failed:", res.status, await res.text());
@@ -203,8 +244,11 @@ function toBackendType(t: UiTxType): "income" | "expense" {
 
   // Sayfa açılınca faturaları da getir
   useEffect(() => {
+    const t = getToken();
+    if (!t) return; // zaten üstte login'e attık, burada boş geç
     loadInvoices();
   }, []);
+
 
   // Modal açarken tipi belirle (Gelir mi Gider mi butona basıldı?)
   const openModal = (type: "Gelir" | "Gider") => {
@@ -235,9 +279,15 @@ function toBackendType(t: UiTxType): "income" | "expense" {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...authHeaders(),
         },
+
         body: JSON.stringify(newTrans),
       });
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
 
       if (!res.ok) {
         console.error(
@@ -343,12 +393,18 @@ function toBackendType(t: UiTxType): "income" | "expense" {
     if (!selectedTransaction) return;
 
     try {
-      const res = await fetch(
-        `${API_URL}/transactions/${selectedTransaction.id}`,
-        {
-          method: "DELETE",
-        }
-      );
+      const res = await fetch(`${API_URL}/transactions/${selectedTransaction.id}`, {
+        method: "DELETE",
+        headers: {
+          ...authHeaders(),
+        },
+      });
+
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
+
 
       if (!res.ok) {
         const text = await res.text();
@@ -426,9 +482,16 @@ function toBackendType(t: UiTxType): "income" | "expense" {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...authHeaders(),
         },
+
         body: JSON.stringify(payload),
       });
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
+
 
       if (!res.ok) {
         console.error(
@@ -468,10 +531,14 @@ function toBackendType(t: UiTxType): "income" | "expense" {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
+          ...authHeaders(),
         },
         body: JSON.stringify({ status }),
       });
-
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
       if (!res.ok) {
         console.error(
           "Fatura status güncellenemedi:",

@@ -1,8 +1,8 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback  } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { Package, Box, QrCode, Plus, Minus, Search, AlertTriangle, Monitor, Truck, X, Printer, UserPlus, TrendingUp, TrendingDown, BarChart3, Download } from 'lucide-react';
-
+import { useRouter } from "next/navigation";
 // Tip Tanımları (Types)
 interface StockItem {
   id: number;
@@ -13,6 +13,8 @@ interface StockItem {
   minStock: number;
   price: string; // Deprecated, kept for form compatibility
   unit_price: number;
+  unit_cost: number;
+  is_sellable?: boolean;
   location?: string;
   supplier?: string;
 }
@@ -50,12 +52,16 @@ interface ApiProduct {
   is_active: boolean;
   created_at: string;
   quantity: number;
+  unit_price: number;
+  unitCost: number;
+  is_sellable: boolean;
 }
 
 export default function InventoryPage() {
   // Sekme Yönetimi (Stoklar vs Demirbaşlar vs Hareketler)
   const [activeTab, setActiveTab] = useState<'stocks' | 'assets' | 'movements'>('stocks');
-  
+  const router = useRouter();
+
   // Modal Yönetimi
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -70,9 +76,45 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+
+  //JWT AUTH CHECK
+const cleanToken = (t: string | null) => {
+  if (!t) return null;
+  const v = t.trim();
+  if (!v) return null;
+  if (v === "undefined" || v === "null") return null;
+  return v;
+};
+
+const getToken = useCallback(() =>
+  cleanToken(localStorage.getItem("admin_token")) ||
+  cleanToken(localStorage.getItem("token")) ||
+  cleanToken(localStorage.getItem("access_token"))
+, []);
+
+const getAuthHeader = useCallback((): Record<string, string> => {
+  const t = getToken();
+  return t ? { Authorization: `Bearer ${t}` } : {};
+}, [getToken]);
+
+useEffect(() => {
+  const t = getToken();
+  if (!t) router.replace("/login?next=/inventory");
+}, [router, getToken]);
+
+
+
+
+
+
+
   // --- STOK VERİLERİ VE YÖNETİMİ ---
   // Artık mock değil, backend'den gelecek:
   const [stocks, setStocks] = useState<StockItem[]>([]);
+
+
+
+
 
   // Backend'den stokları çek
   useEffect(() => {
@@ -83,8 +125,24 @@ export default function InventoryPage() {
 
         const INVENTORY_API_BASE =
           process.env.NEXT_PUBLIC_INVENTORY_API_URL ?? "http://localhost:5002";
+        const t = getToken();
+        if (!t) {
+          router.replace("/login?next=/inventory");
+          return;
+        }
 
-        const res = await fetch(`${INVENTORY_API_BASE}/inventory/products`);
+        //bunu silmeyi unutmayalım
+        console.log("TOKEN:", getToken());
+        console.log("AUTH HEADER:", getAuthHeader());
+
+        const res = await fetch(`${INVENTORY_API_BASE}/inventory/products`, {
+          headers: getAuthHeader(),
+        });
+        if (res.status === 401) {
+          router.replace("/login?next=/inventory");
+          return;
+        }
+
         if (!res.ok) {
           throw new Error(`API hata: ${res.status}`);
         }
@@ -102,6 +160,8 @@ export default function InventoryPage() {
           minStock: p.min_stock,
           price: typeof (p as { unit_price?: number }).unit_price !== "undefined" ? String((p as { unit_price?: number }).unit_price) : "0", // If unit_price is not in ApiProduct, keep this fallback
           unit_price: (p as { unit_price?: number }).unit_price ?? 0.0,
+          unit_cost: (p as { unitCost?: number }).unitCost ?? 0.0,
+          is_sellable: Boolean(p.is_sellable),
           location: "",
           supplier: ""
         }));
@@ -120,7 +180,7 @@ export default function InventoryPage() {
     }
 
     loadStocks();
-  }, []);
+  }, [getAuthHeader, getToken, router]);
 
   // --- STOK HAREKETLERİ ---
   const [movements, setMovements] = useState<StockMovement[]>([
@@ -138,9 +198,12 @@ const updateStock = async (id: number, change: number) => {
   const newQty = Math.max(target.quantity + change, 0);
 
   // Optimistic update: önce ekranda göster, sonra API'ye yaz
-  setStocks(stocks.map(item =>
-    item.id === id ? { ...item, quantity: newQty } : item
-  ));
+  setStocks((prev) =>
+    prev.map((i) => (i.id === id ? { ...i, quantity: newQty } : i))
+  );
+
+
+
 
   // Hareket kaydı ekle (lokal)
   if (change !== 0) {
@@ -152,7 +215,7 @@ const updateStock = async (id: number, change: number) => {
       date: new Date().toISOString().split('T')[0],
       user: 'Admin'
     };
-    setMovements([newMovement, ...movements]);
+    setMovements((prev) => [newMovement, ...prev]);
   }
 
   try {
@@ -163,8 +226,15 @@ const updateStock = async (id: number, change: number) => {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
+        ...getAuthHeader(),
       },
-      body: JSON.stringify({ quantity: newQty }),
+      body: JSON.stringify({
+        quantity: newQty,
+        reason: "manual_adjustment",
+        docType: "INVENTORY_ADJUSTMENT",
+        docId: String(Date.now()),
+        unitCost: target.unit_cost ?? 0,
+      }),
     });
 
     if (!res.ok) {
@@ -192,12 +262,13 @@ const updateStock = async (id: number, change: number) => {
       name: item.name,
       barcode: item.barcode,
       category: item.category,
-      price: item.price,
+      price: String(item.unit_price ?? 0),
       minStock: String(item.minStock),
       quantity: String(item.quantity),
       location: item.location || '',
       supplier: item.supplier || '',
-      isSellable: true // Varsayılan, backend'den gelen değer kullanılacak
+      isSellable: Boolean(item.is_sellable), // Varsayılan, backend'den gelen değer kullanılacak
+      unitCost: item.unit_cost !== undefined ? String(item.unit_cost) : ''
     });
     setIsEditModalOpen(true);
   };
@@ -213,13 +284,18 @@ const updateStock = async (id: number, change: number) => {
 
     fetch(`${INVENTORY_API_BASE}/inventory/products/${selectedItem.id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeader(),
+      },
       body: JSON.stringify({
         name: stockForm.name,
         is_sellable: stockForm.isSellable,
         unit: "pcs",
         min_stock: Number(stockForm.minStock),
-        unit_price: Number(stockForm.price) || 0 
+        quantity: Number(stockForm.quantity) || 0,
+        unit_price: Number(stockForm.price) || 0,
+        unitCost: Number(stockForm.unitCost) || 0,
       })
     }).catch(err => console.error("Ürün güncelleme hatası:", err));
     
@@ -236,7 +312,7 @@ const updateStock = async (id: number, change: number) => {
     } : item));
     setIsEditModalOpen(false);
     setSelectedItem(null);
-    setStockForm({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '', isSellable: true });
+    setStockForm({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '', isSellable: true, unitCost: '' });
   };
 
   // Stok Silme Modal Aç
@@ -246,11 +322,19 @@ const updateStock = async (id: number, change: number) => {
   };
 
   // Stok Silme Onayla
-  const confirmDeleteStock = () => {
+  const confirmDeleteStock = async () => {
+    
     if (!selectedItem) return;
+    const INVENTORY_API_BASE =
+      process.env.NEXT_PUBLIC_INVENTORY_API_URL ?? "http://localhost:5002";
+    await fetch(`${INVENTORY_API_BASE}/inventory/products/${selectedItem.id}`, {
+      method: "DELETE",
+      headers: { ...getAuthHeader() },
+    });
     setStocks(stocks.filter(item => item.id !== selectedItem.id));
     setIsDeleteModalOpen(false);
     setSelectedItem(null);
+    
   };
 
   // Demirbaş Zimmet Modal Aç
@@ -276,7 +360,10 @@ const updateStock = async (id: number, change: number) => {
 
     fetch(`${INVENTORY_API_BASE}/inventory/assets/${selectedAsset.id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeader(),
+      },
       body: JSON.stringify({
         name: assetForm.name,
         serial: assetForm.serial,
@@ -322,36 +409,55 @@ const updateStock = async (id: number, change: number) => {
   }
 
   // Backend'den demirbaşları çek
-  useEffect(() => {
-    async function loadAssets() {
-      try {
-        const INVENTORY_API_BASE =
-          process.env.NEXT_PUBLIC_INVENTORY_API_URL ?? "http://localhost:5002";
-
-        const res = await fetch(`${INVENTORY_API_BASE}/inventory/assets`);
-        if (!res.ok) throw new Error(`Asset API hata: ${res.status}`);
-        const data: ApiAsset[] = await res.json();
-        // API'den geleni frontend Asset tipine çevir
-        const mapped: Asset[] = data.map((a: ApiAsset) => ({
-          id: a.id,
-          name: a.name,
-          serial: a.serial,
-          category: a.category,
-          assignedTo: a.assigned_to || '-',
-          status: a.status,
-          purchaseDate: a.purchase_date,
-          value: String(a.value ?? 0)
-        }));
-        setAssets(mapped);
-      } catch (err) {
-        console.error("Demirbaşlar yüklenirken hata:", err);
+  // Backend'den demirbaşları çek
+useEffect(() => {
+  async function loadAssets() {
+    try {
+      const t = getToken();
+      if (!t) {
+        router.replace("/login?next=/inventory");
+        return;
       }
+
+      const INVENTORY_API_BASE =
+        process.env.NEXT_PUBLIC_INVENTORY_API_URL ?? "http://localhost:5002";
+
+      const res = await fetch(`${INVENTORY_API_BASE}/inventory/assets`, {
+        headers: getAuthHeader(),
+      });
+
+      if (res.status === 401) {
+        router.replace("/login?next=/inventory");
+        return;
+      }
+
+      if (!res.ok) throw new Error(`Asset API hata: ${res.status}`);
+
+      const data: ApiAsset[] = await res.json();
+
+      const mapped: Asset[] = data.map((a: ApiAsset) => ({
+        id: a.id,
+        name: a.name,
+        serial: a.serial,
+        category: a.category,
+        assignedTo: a.assigned_to || "-",
+        status: a.status,
+        purchaseDate: a.purchase_date,
+        value: String(a.value ?? 0),
+      }));
+
+      setAssets(mapped);
+    } catch (err) {
+      console.error("Demirbaşlar yüklenirken hata:", err);
     }
-    loadAssets();
-  }, []);
+  }
+
+  loadAssets();
+}, [router, getAuthHeader, getToken]);
+
 
   // --- FORM STATE ---
-  const [stockForm, setStockForm] = useState({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '', isSellable: true });
+  const [stockForm, setStockForm] = useState({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '', isSellable: true, unitCost: '', });
   const [assetForm, setAssetForm] = useState({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
 
   // Filtrelenmiş stoklar
@@ -384,7 +490,9 @@ const updateStock = async (id: number, change: number) => {
               quantity: Number(stockForm.quantity),
               location: stockForm.location,
               supplier: stockForm.supplier,
-              unit_price: Number(stockForm.price) || 0
+              is_sellable: stockForm.isSellable,
+              unit_price: Number(stockForm.price) || 0,
+              unit_cost: Number(stockForm.unitCost) || 0
             };
             setStocks([...stocks, newItem]);
             
@@ -392,14 +500,18 @@ const updateStock = async (id: number, change: number) => {
             const INVENTORY_API_BASE = process.env.NEXT_PUBLIC_INVENTORY_API_URL ?? "http://localhost:5002";
             fetch(`${INVENTORY_API_BASE}/inventory/products`, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                ...getAuthHeader(),
+              },
               body: JSON.stringify({
                 sku: stockForm.barcode,
                 name: stockForm.name,
                 quantity: Number(stockForm.quantity),
                 is_sellable: stockForm.isSellable,
                 unit: "pcs",
-                min_stock: Number(stockForm.minStock),
+                unitCost: Number(stockForm.unitCost) || 0,
+                min_stock: Number(stockForm.minStock) || 0,
                 unit_price: Number(stockForm.price)
               })
             }).catch((err: unknown) => {
@@ -417,13 +529,16 @@ const updateStock = async (id: number, change: number) => {
               date: new Date().toISOString().split('T')[0],
               user: 'Admin'
             };
-            setMovements([newMovement, ...movements]);
+            setMovements((prev) => [newMovement, ...prev]);
           } else {
             // Backend'e yeni demirbaş gönder
             const INVENTORY_API_BASE = process.env.NEXT_PUBLIC_INVENTORY_API_URL ?? "http://localhost:5002";
             fetch(`${INVENTORY_API_BASE}/inventory/assets`, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                ...getAuthHeader(),
+              },
               body: JSON.stringify({
                 name: assetForm.name,
                 serial: assetForm.serial,
@@ -451,7 +566,7 @@ const updateStock = async (id: number, change: number) => {
           }
           setIsModalOpen(false);
           // Formları temizle
-          setStockForm({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '', isSellable: true });
+          setStockForm({ name: '', barcode: '', category: '', price: '', minStock: '', quantity: '', location: '', supplier: '', isSellable: true, unitCost: '' });
           setAssetForm({ name: '', serial: '', category: '', assignedTo: '', status: 'Boşta', value: '' });
   };
 
@@ -623,7 +738,8 @@ const updateStock = async (id: number, change: number) => {
                     </td>
                     <td className="px-6 py-4 text-center">
                       <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
-                        ✓ POS
+                        {item.is_sellable ? "✓ POS" : "—"}
+
                       </span>
                     </td>
                     <td className="px-6 py-4">
@@ -808,6 +924,11 @@ const updateStock = async (id: number, change: number) => {
                       <input required type="number" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
                         value={stockForm.price} onChange={e => setStockForm({...stockForm, price: e.target.value})} />
                     </div>
+                    <div className="col-span-2">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Alış Fiyat (₺)</label>
+                      <input required type="number" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
+                        value={stockForm.unitCost} onChange={e => setStockForm({...stockForm, unitCost: e.target.value})} />
+                    </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Depo Lokasyonu</label>
                       <input placeholder="Örn: Depo A-12" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
@@ -818,18 +939,18 @@ const updateStock = async (id: number, change: number) => {
                       <input placeholder="Opsiyonel" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
                         value={stockForm.supplier} onChange={e => setStockForm({...stockForm, supplier: e.target.value})} />
                     </div>
-                  </div>
-                  <div className="flex items-center gap-3 mt-2 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                    <input 
-                      type="checkbox" 
-                      id="isSellable"
-                      checked={stockForm.isSellable} 
-                      onChange={e => setStockForm({...stockForm, isSellable: e.target.checked})}
-                      className="w-4 h-4 rounded cursor-pointer accent-blue-600"
-                    />
-                    <label htmlFor="isSellable" className="text-sm font-medium text-gray-700 cursor-pointer flex-1">
-                      ✓ Bu ürün POS&apos;da satılabilir
-                    </label>
+                    <div className="flex items-center gap-3 mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
+                      <input 
+                        type="checkbox" 
+                        id="isSellableEdit"
+                        checked={stockForm.isSellable} 
+                        onChange={e => setStockForm({...stockForm, isSellable: e.target.checked})}
+                        className="w-4 h-4 rounded cursor-pointer accent-blue-600"
+                      />
+                      <label htmlFor="isSellableEdit" className="text-sm font-medium text-gray-700 cursor-pointer flex-1">
+                        ✓ Bu ürün POS&apos;da satılabilir
+                      </label>
+                    </div>
                   </div>
                 </>
               ) : (
@@ -931,6 +1052,13 @@ const updateStock = async (id: number, change: number) => {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Birim Fiyat (₺)</label>
                   <input required type="number" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
                     value={stockForm.price} onChange={e => setStockForm({...stockForm, price: e.target.value})} />
+                  <label>Alış / Maliyet (₺)</label>
+                  <input
+                    value={stockForm.unitCost}
+                    onChange={(e) => setStockForm((p) => ({ ...p, unitCost: e.target.value }))}
+                    type="number"
+                    step="0.01"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Depo Lokasyonu</label>
@@ -942,18 +1070,6 @@ const updateStock = async (id: number, change: number) => {
                   <input placeholder="Opsiyonel" className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500" 
                     value={stockForm.supplier} onChange={e => setStockForm({...stockForm, supplier: e.target.value})} />
                 </div>
-              </div>
-              <div className="flex items-center gap-3 mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                <input 
-                  type="checkbox" 
-                  id="isSellableEdit"
-                  checked={stockForm.isSellable} 
-                  onChange={e => setStockForm({...stockForm, isSellable: e.target.checked})}
-                  className="w-4 h-4 rounded cursor-pointer accent-blue-600"
-                />
-                <label htmlFor="isSellableEdit" className="text-sm font-medium text-gray-700 cursor-pointer flex-1">
-                  ✓ Bu ürün POS&apos;da satılabilir
-                </label>
               </div>
               <div className="flex items-center gap-3 mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
                 <input 

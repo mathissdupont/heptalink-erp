@@ -13,6 +13,8 @@ from event_consumer import EventConsumer
 
 logger = logging.getLogger(__name__)
 
+
+
 # DB tablolarını oluştur
 Base.metadata.create_all(bind=engine)
 

@@ -4,12 +4,48 @@ Flask Uygulaması
 """
 
 from flask import Flask, jsonify, request, redirect
-
+import logging
+import os
+from pathlib import Path
 from flask_cors import CORS, cross_origin
 
 # Flask uygulaması oluştur
 app = Flask(__name__)
 app.config['JSON_SORT_KEYS'] = False
+CORS(app, resources={
+    r"/api/*": {
+        "origins": [
+            "http://localhost:3000", 
+            "http://localhost:3001",
+            "http://127.0.0.1:3000",
+            "http://frontend:3000"  # Docker container
+        ],
+        "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        "allow_headers": ["Content-Type", "Authorization"],
+    }
+})
+
+
+#Quality modülü için proxy route ekle
+
+QUALITY_API_URL = os.environ.get("QUALITY_API_URL", "http://localhost:5004")
+@app.route('/api/quality/<path:path>', methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
+def proxy_quality(path):
+    """Kalite modülü isteklerini yönlendirir"""
+    url = f"{QUALITY_API_URL}/api/quality/{path}"
+    method = request.method
+    headers = {key: value for key, value in request.headers if key.lower() != 'host'}
+    data = request.get_data()
+    params = request.args.to_dict()
+    
+    try:
+        resp = requests.request(method, url, headers=headers, params=params, data=data, stream=True)
+        return Response(stream_with_context(resp.iter_content(chunk_size=1024)),
+                        status=resp.status_code,
+                        content_type=resp.headers.get('content-type', 'application/json'))
+    except Exception as e:
+        logger.error(f"Quality proxy error: {e}")
+        return jsonify({'success': False, 'error': 'Quality service unreachable'}), 502
 
 # --- PERSONNEL ROOT SHORTCUTS (for legacy frontend calls) ---
 
@@ -62,9 +98,6 @@ def presets_root():
         return redirect("/api/personnel/presets", code=307)
     if request.method == "POST":
         return redirect("/api/personnel/presets", code=307)
-import logging
-import os
-from pathlib import Path
 
 # Logging ayarla
 logging.basicConfig(
@@ -73,27 +106,14 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Flask uygulaması oluştur
-app = Flask(__name__)
-app.config['JSON_SORT_KEYS'] = False
 
-# CORS etkinleştir (React frontend için)
-CORS(app, resources={
-    r"/api/*": {
-        "origins": [
-            "http://localhost:3000", 
-            "http://localhost:3001",
-            "http://127.0.0.1:3000",
-            "http://frontend:3000"  # Docker container
-        ],
-        "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        "allow_headers": ["Content-Type", "Authorization"],
-    }
-})
 
 # Merkezi sistem route'larını register et
 from backend.core import system_bp, get_module_manager
 app.register_blueprint(system_bp)
+
+from routers.dashboard import dashboard_bp
+app.register_blueprint(dashboard_bp)
 
 
 # Personnel modülünü register et

@@ -1,0 +1,69 @@
+2025-12-23 00:46:14,148 - backend.core.database - INFO - \u2705 Core database connected: C:\Users\samet\Desktop\heptalink-erp\backend\db\core.db
+2025-12-23 00:46:14,150 - backend.core.database - INFO - \u2705 Database schema initialized
+2025-12-23 00:46:14,562 - src.app.personnel.backend.database - INFO - \u2705 Personnel database connected: C:\Users\samet\Desktop\heptalink-erp\src\app\personnel\backend\db\personnel.db
+2025-12-23 00:46:14,563 - src.app.personnel.backend.database - INFO - \u2705 Personnel database schema initialized
+2025-12-23 00:46:14,575 - src.app.personnel.backend - INFO - \u2705 Personnel Blueprint registered
+2025-12-23 00:46:14,576 - src.app.personnel.backend - INFO - \u2705 Personnel Database initialized at C:\Users\samet\Desktop\heptalink-erp\src\app\personnel\backend\db\personnel.db
+2025-12-23 00:46:14,576 - src.app.personnel.backend - INFO - \u2705 Personnel Services initialized:
+2025-12-23 00:46:14,576 - src.app.personnel.backend - INFO -    - EmployeeService
+2025-12-23 00:46:14,576 - src.app.personnel.backend - INFO -    - ShiftService
+2025-12-23 00:46:14,576 - src.app.personnel.backend - INFO -    - LeaveService
+2025-12-23 00:46:14,576 - src.app.personnel.backend - INFO -    - ShiftPresetService
+2025-12-23 00:46:14,577 - src.app.personnel.backend - INFO - \U0001f4b0 Salary scheduler ready (will run on first Flask request context)
+2025-12-23 00:46:14,577 - src.app.personnel.backend - INFO - \u2139\ufe0f Personnel Module ready for integration
+2025-12-23 00:46:14,578 - __main__ - INFO - \U0001f680 Initializing Heptalink ERP Central System...
+2025-12-23 00:46:14,580 - backend.core.module_manager - INFO - \u2705 Setting updated: company_name
+2025-12-23 00:46:14,580 - backend.core.module_manager - INFO - \u2705 Setting updated: timezone
+2025-12-23 00:46:14,581 - backend.core.module_manager - INFO - \u2705 Setting updated: currency
+2025-12-23 00:46:14,581 - backend.core.module_manager - INFO - \u2705 Setting updated: language
+2025-12-23 00:46:14,582 - backend.core.module_manager - INFO - \u2705 Setting updated: max_event_history
+2025-12-23 00:46:14,582 - backend.core.system_init - INFO - \u2705 System settings initialized: 5 settings
+2025-12-23 00:46:14,583 - __main__ - INFO - \u2705 Central system initialized
+2025-12-23 00:46:14,583 - backend.core.module_manager - INFO - \u2705 Module updated: personnel
+2025-12-23 00:46:14,583 - backend.core.system_init - INFO - \u2705 Module registered: personnel
+2025-12-23 00:46:14,583 - backend.core.module_manager - INFO - \u2705 Module updated: accounting
+2025-12-23 00:46:14,583 - backend.core.system_init - INFO - \u2705 Module registered: accounting
+2025-12-23 00:46:14,584 - backend.core.module_manager - INFO - \u2705 Module updated: sales
+2025-12-23 00:46:14,585 - backend.core.system_init - INFO - \u2705 Module registered: sales
+2025-12-23 00:46:14,585 - backend.core.module_manager - INFO - \u2705 Module updated: inventory
+2025-12-23 00:46:14,585 - backend.core.system_init - INFO - \u2705 Module registered: inventory
+2025-12-23 00:46:14,585 - backend.core.module_manager - INFO - \u2705 Module updated: procurement
+2025-12-23 00:46:14,585 - backend.core.system_init - INFO - \u2705 Module registered: procurement
+2025-12-23 00:46:14,586 - backend.core.module_manager - INFO - \u2705 Module updated: projects
+2025-12-23 00:46:14,586 - backend.core.system_init - INFO - \u2705 Module registered: projects
+2025-12-23 00:46:14,586 - backend.core.module_manager - INFO - \u2705 Module updated: maintenance
+2025-12-23 00:46:14,586 - backend.core.system_init - INFO - \u2705 Module registered: maintenance
+2025-12-23 00:46:14,586 - backend.core.module_manager - INFO - \u2705 Module updated: quality
+2025-12-23 00:46:14,586 - backend.core.system_init - INFO - \u2705 Module registered: quality
+2025-12-23 00:46:14,586 - backend.core.module_manager - INFO - \u2705 Module updated: crm
+2025-12-23 00:46:14,587 - backend.core.system_init - INFO - \u2705 Module registered: crm
+2025-12-23 00:46:14,587 - backend.core.module_manager - INFO - \u2705 Module updated: documents
+2025-12-23 00:46:14,588 - backend.core.system_init - INFO - \u2705 Module registered: documents
+2025-12-23 00:46:14,588 - backend.core.module_manager - INFO - \u2705 Module updated: admin
+2025-12-23 00:46:14,589 - backend.core.system_init - INFO - \u2705 Module registered: admin
+2025-12-23 00:46:14,590 - backend.core.integration_bootstrap - INFO - \u2705 Integration bootstrap completed
+2025-12-23 00:46:14,590 - __main__ - INFO - \U0001f680 Starting Flask server on http://localhost:5000
+2025-12-23 00:46:14,608 - werkzeug - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://10.2.24.171:5000
+2025-12-23 00:46:14,608 - werkzeug - INFO - [33mPress CTRL+C to quit[0m
+2025-12-23 00:46:31,728 - werkzeug - INFO - 127.0.0.1 - - [23/Dec/2025 00:46:31] "GET /health HTTP/1.1" 200 -
+2025-12-23 00:46:36,465 - werkzeug - INFO - 127.0.0.1 - - [23/Dec/2025 00:46:36] "GET /api/personnel/presets?activeOnly=true HTTP/1.1" 200 -
+2025-12-23 00:46:40,813 - src.app.personnel.backend.employees - INFO - \u2705 Employee created: 10
+2025-12-23 00:46:40,814 - werkzeug - INFO - 127.0.0.1 - - [23/Dec/2025 00:46:40] "[35m[1mPOST /api/personnel/employees HTTP/1.1[0m" 201 -
+2025-12-23 00:46:45,593 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 4
+2025-12-23 00:46:45,593 - werkzeug - INFO - 127.0.0.1 - - [23/Dec/2025 00:46:45] "[35m[1mPOST /api/personnel/shifts HTTP/1.1[0m" 201 -
+2025-12-23 00:46:49,902 - src.app.personnel.backend.shifts - ERROR - \u274c Create shift failed: SHIFT_OVERLAP
+2025-12-23 00:46:49,902 - werkzeug - INFO - 127.0.0.1 - - [23/Dec/2025 00:46:49] "[31m[1mPOST /api/personnel/shifts HTTP/1.1[0m" 409 -
+2025-12-23 00:46:54,209 - werkzeug - INFO - 127.0.0.1 - - [23/Dec/2025 00:46:54] "GET /api/personnel/shifts?startDate=2025-12-22&endDate=2025-12-29 HTTP/1.1" 200 -
+2025-12-23 00:46:58,553 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 5
+2025-12-23 00:46:58,553 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 6
+2025-12-23 00:46:58,554 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 7
+2025-12-23 00:46:58,555 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 8
+2025-12-23 00:46:58,555 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 9
+2025-12-23 00:46:58,556 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 10
+2025-12-23 00:46:58,556 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 11
+2025-12-23 00:46:58,557 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 12
+2025-12-23 00:46:58,558 - src.app.personnel.backend.shifts - INFO - \u2705 Shift created: 13
+2025-12-23 00:46:58,559 - werkzeug - INFO - 127.0.0.1 - - [23/Dec/2025 00:46:58] "POST /api/personnel/shifts/auto-plan HTTP/1.1" 200 -

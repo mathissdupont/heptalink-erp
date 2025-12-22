@@ -3,10 +3,16 @@ import RoleGuard from "@/components/RoleGuard";
 import DashboardLayout from "@/components/DashboardLayout";
 import Link from "next/link";
 import { CalendarDays, FileText, UserCircle, ArrowRight, Bell } from "lucide-react";
+import { getUser } from "@/lib/auth";
+import { useEffect, useState } from "react";
 
 export default function PersonnelDashboard() {
-  // Örn: Kullanıcı adını backendden alabilirsin
-  const userName = "Ahmet"; 
+  const [userName, setUserName] = useState<string>("");
+
+  useEffect(() => {
+    const user = getUser();
+    setUserName(user?.full_name || user?.email || "");
+  }, []);
 
   return (
     <RoleGuard allow={["admin", "manager", "employee"]}>
@@ -15,7 +21,7 @@ export default function PersonnelDashboard() {
         {/* Üst Karşılama Alanı */}
         <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between bg-gradient-to-r from-slate-900 to-indigo-950 p-8 rounded-2xl text-white shadow-lg">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Hoş geldin, {userName} 👋</h2>
+            <h2 className="text-2xl font-bold tracking-tight">Hoş geldin{userName ? `, ${userName}` : ""}</h2>
             <p className="text-indigo-100/80 mt-1">Vardiyan, izinlerin ve duyuruların tek bir merkezde.</p>
           </div>
           <div className="mt-4 md:mt-0 bg-white/10 backdrop-blur-md border border-white/20 p-4 rounded-xl flex items-center gap-3">

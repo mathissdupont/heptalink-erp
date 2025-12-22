@@ -2,6 +2,8 @@
 import RoleGuard from "@/components/RoleGuard";
 import DashboardLayout from "@/components/DashboardLayout";
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { getToken } from "@/lib/auth";
 import { 
   Users, 
   Package, 
@@ -13,6 +15,64 @@ import {
 } from "lucide-react";
 
 export default function ManagerDashboard() {
+  type Summary = {
+    kpis?: {
+      monthlyRevenue?: number;
+      activePersonnel?: number;
+      criticalStockCount?: number;
+      pendingIssuesCount?: number;
+    };
+  };
+
+  const [summary, setSummary] = useState<Summary | null>(null);
+
+  const stats = useMemo(() => {
+    const monthlyRevenue = summary?.kpis?.monthlyRevenue;
+    const activePersonnel = summary?.kpis?.activePersonnel;
+    const criticalStockCount = summary?.kpis?.criticalStockCount;
+    const pendingIssuesCount = summary?.kpis?.pendingIssuesCount;
+    return [
+      { label: "Aktif Personel", value: activePersonnel ?? "—", icon: Users, color: "blue" as const },
+      { label: "Kritik Stok", value: criticalStockCount ?? "—", icon: AlertCircle, color: "red" as const },
+      {
+        label: "Aylık Ciro",
+        value:
+          typeof monthlyRevenue === "number"
+            ? `₺${monthlyRevenue.toLocaleString("tr-TR")}`
+            : "—",
+        icon: TrendingUp,
+        color: "emerald" as const,
+      },
+      { label: "Bekleyen Arıza", value: pendingIssuesCount ?? "—", icon: Activity, color: "indigo" as const },
+    ];
+  }, [summary]);
+
+  const iconColorClass = (color: "blue" | "red" | "emerald" | "indigo") => {
+    switch (color) {
+      case "blue":
+        return "text-blue-600";
+      case "red":
+        return "text-red-600";
+      case "emerald":
+        return "text-emerald-600";
+      case "indigo":
+        return "text-indigo-600";
+    }
+  };
+
+  useEffect(() => {
+    (async () => {
+      const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:5000";
+      const token = getToken();
+      const res = await fetch(`${API_BASE}/api/dashboard/summary`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        setSummary(await res.json());
+      }
+    })().catch(console.error);
+  }, []);
+
   return (
     <RoleGuard allow={["admin", "manager"]}>
       <DashboardLayout title="Heptalink ERP - Yönetici Paneli">
@@ -33,15 +93,10 @@ export default function ManagerDashboard() {
 
         {/* Mini KPI Stat Kartları */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          {[
-            { label: "Aktif Personel", value: "42", icon: Users, color: "blue" },
-            { label: "Kritik Stok", value: "12", icon: AlertCircle, color: "red" },
-            { label: "Günlük Satış", value: "₺24.5k", icon: TrendingUp, color: "emerald" },
-            { label: "Sistem Verimi", value: "%98", icon: Activity, color: "indigo" },
-          ].map((stat, i) => (
+          {stats.map((stat, i) => (
             <div key={i} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
               <div className="flex items-center justify-between mb-2">
-                <stat.icon size={18} className={`text-${stat.color}-600`} />
+                <stat.icon size={18} className={iconColorClass(stat.color)} />
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Canlı</span>
               </div>
               <p className="text-2xl font-bold text-slate-800">{stat.value}</p>

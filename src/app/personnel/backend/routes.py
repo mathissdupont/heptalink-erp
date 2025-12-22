@@ -137,16 +137,23 @@ def get_employee_stats():
 
 # ===== VARDIYALAR =====
 
-@personnel_bp.route('/shifts/<int:shift_id>', methods=['GET'])
+@personnel_bp.route('/shifts', methods=['GET'])
 @require_role(["employee", "manager", "admin"])
 def list_shifts():
-    """Tüm vardiyaları listele"""
+    """Tüm vardiyaları listele (opsiyonel filtrelerle)"""
     try:
         employee_id = request.args.get('employeeId', type=int)
         date = request.args.get('date')
-        
-        shifts = shift_service.get_all(employee_id=employee_id, date=date)
-        
+        start_date = request.args.get('startDate')
+        end_date = request.args.get('endDate')
+
+        shifts = shift_service.get_all(
+            employee_id=employee_id,
+            date=date,
+            start_date=start_date,
+            end_date=end_date,
+        )
+
         return jsonify({
             'success': True,
             'data': shifts,
@@ -174,7 +181,6 @@ def get_shift(shift_id: int):
 
 
 @personnel_bp.route('/shifts', methods=['POST'])
-@personnel_bp.route('/shifts', methods=['POST'])
 @require_role(["manager", "admin"])
 def create_shift():
     """Vardiya oluştur"""
@@ -192,6 +198,61 @@ def create_shift():
         return jsonify({'success': False, 'error': str(e)}), 400
     except Exception as e:
         logger.error(f"❌ Create shift failed: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@personnel_bp.route('/shifts/auto-plan', methods=['POST'])
+@require_role(["manager", "admin"])
+def auto_plan_shifts():
+    """Ön ayar ile belirtilen tarih aralığında otomatik vardiya planla."""
+    try:
+        data = request.get_json() or {}
+        preset_id = data.get('presetId')
+        start_date = data.get('startDate')
+        end_date = data.get('endDate')
+        only_shift_workers = bool(data.get('onlyShiftWorkers', False))
+
+        if not preset_id or not start_date or not end_date:
+            return jsonify({'success': False, 'error': 'Missing required fields'}), 400
+
+        preset = preset_service.get_by_id(int(preset_id))
+        if not preset:
+            return jsonify({'success': False, 'error': 'Preset not found'}), 404
+
+        # Build inclusive date range
+        from datetime import datetime, timedelta
+
+        start_dt = datetime.fromisoformat(start_date).date()
+        end_dt = datetime.fromisoformat(end_date).date()
+        if end_dt < start_dt:
+            return jsonify({'success': False, 'error': 'Invalid date range'}), 400
+
+        dates = []
+        cur = start_dt
+        while cur <= end_dt:
+            dates.append(cur.isoformat())
+            cur += timedelta(days=1)
+
+        employees = employee_service.get_all(status='ACTIVE')
+        if only_shift_workers:
+            employees = [e for e in employees if int(e.get('isShiftWorker') or 0) == 1]
+
+        result = shift_service.auto_plan(employees=employees, dates=dates, preset=preset)
+        created = result.get('created') or []
+        skipped = result.get('skipped') or []
+
+        return jsonify({
+            'success': True,
+            'data': {
+                'created': len(created),
+                'skipped': len(skipped),
+            }
+        }), 200
+    except ValueError as e:
+        # datetime.fromisoformat errors
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        logger.error(f"❌ Auto plan shifts failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @personnel_bp.route('/shifts/<int:shift_id>', methods=['PUT'])
@@ -403,7 +464,7 @@ def create_preset():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
-@personnel_bp.route('/presets', methods=['POST'])
+@personnel_bp.route('/presets/<int:preset_id>', methods=['PUT'])
 @require_role(["manager", "admin"])
 def update_preset(preset_id: int):
     """Ön ayarı güncelle"""
@@ -416,7 +477,8 @@ def update_preset(preset_id: int):
         logger.error(f"❌ Update preset failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-@personnel_bp.route('/presets', methods=['POST'])
+
+@personnel_bp.route('/presets/<int:preset_id>', methods=['DELETE'])
 @require_role(["manager", "admin"])
 def delete_preset(preset_id: int):
     """Ön ayarı sil"""
@@ -427,7 +489,8 @@ def delete_preset(preset_id: int):
         logger.error(f"❌ Delete preset failed: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
-@personnel_bp.route('/presets', methods=['POST'])
+
+@personnel_bp.route('/presets/<int:preset_id>/toggle', methods=['POST'])
 @require_role(["manager", "admin"])
 def toggle_preset(preset_id: int):
     """Ön ayarın aktifliğini aç/kapat"""

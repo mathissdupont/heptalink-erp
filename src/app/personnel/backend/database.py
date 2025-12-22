@@ -3,6 +3,7 @@ Personnel Modülü - Veritabanı Şeması
 Personnel Module - Database Schema
 """
 
+import os
 import sqlite3
 from pathlib import Path
 from typing import Optional, List, Dict, Any
@@ -11,8 +12,15 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+def _is_running_in_docker() -> bool:
+    return Path("/.dockerenv").exists() or os.getenv("RUNNING_IN_DOCKER") == "1"
+
+
 # Veritabanı dosya yolu
-DB_PATH = Path(__file__).parent / "db" / "personnel.db"
+# Docker-for-Windows bind-mount üzerinde SQLite "disk I/O error" çıkarabildiği için,
+# container içinde varsayılan olarak volume path kullanıyoruz.
+_default_db_path = "/app/data/personnel.db" if _is_running_in_docker() else str(Path(__file__).parent / "db" / "personnel.db")
+DB_PATH = Path(os.getenv("PERSONNEL_DB_PATH", _default_db_path))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 # Enum değerleri
@@ -65,15 +73,22 @@ class PersonnelDB:
             # check_same_thread=False: Flask'ın çoklu thread isteği desteklemesi için
             # tek bağlantıyı thread'ler arası kullanıma açıyoruz. WAL + timeout ile güvenli.
             self._connection = sqlite3.connect(
-                str(DB_PATH),
+                str(self.db_path),
                 check_same_thread=False,
                 timeout=30
             )
             self._connection.row_factory = sqlite3.Row
-            # WAL mode: Concurrent read/write
-            self._connection.execute('PRAGMA journal_mode=WAL')
-            self._connection.execute('PRAGMA synchronous=NORMAL')
-            logger.info(f"✅ Personnel database connected: {DB_PATH}")
+
+            # WAL mode: Concurrent read/write (bind-mount üzerinde hata verebilir)
+            try:
+                self._connection.execute('PRAGMA journal_mode=WAL')
+                self._connection.execute('PRAGMA synchronous=NORMAL')
+            except Exception as pragma_err:
+                logger.warning(f"⚠️ WAL not available for personnel DB, falling back to DELETE: {pragma_err}")
+                self._connection.execute('PRAGMA journal_mode=DELETE')
+                self._connection.execute('PRAGMA synchronous=FULL')
+
+            logger.info(f"✅ Personnel database connected: {self.db_path}")
             self._initialize_schema()
         except Exception as e:
             logger.error(f"❌ Database connection failed: {e}")

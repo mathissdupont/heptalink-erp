@@ -183,11 +183,38 @@ useEffect(() => {
   }, [getAuthHeader, getToken, router]);
 
   // --- STOK HAREKETLERİ ---
-  const [movements, setMovements] = useState<StockMovement[]>([
-    { id: 1, itemName: 'Dell Latitude 3520', type: 'Giriş', quantity: 10, date: '2025-11-20', user: 'Admin' },
-    { id: 2, itemName: 'A4 Kağıt (Koli)', type: 'Çıkış', quantity: 2, date: '2025-11-21', user: 'Ayşe D.' },
-    { id: 3, itemName: 'Vida M5x20', type: 'Giriş', quantity: 500, date: '2025-11-22', user: 'Mehmet K.' },
-  ]);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
+
+  const loadMovements = useCallback(async () => {
+    try {
+      const INVENTORY_API_BASE =
+        process.env.NEXT_PUBLIC_INVENTORY_API_URL ?? "http://localhost:5002";
+      const t = getToken();
+      if (!t) return;
+
+      const res = await fetch(`${INVENTORY_API_BASE}/inventory/movements?days=30&limit=200`, {
+        headers: getAuthHeader(),
+      });
+      if (res.status === 401) {
+        router.replace("/login?next=/inventory");
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(`Hareketler yüklenemedi: ${res.status}`);
+      }
+
+      const data: StockMovement[] = await res.json();
+      setMovements(data);
+    } catch (err) {
+      console.error("Stok hareketleri yüklenirken hata:", err);
+    }
+  }, [getAuthHeader, getToken, router]);
+
+  useEffect(() => {
+    if (activeTab === "movements") {
+      loadMovements();
+    }
+  }, [activeTab, loadMovements]);
 
   // Hızlı Stok Giriş/Çıkış Fonksiyonu
 const updateStock = async (id: number, change: number) => {
@@ -242,6 +269,10 @@ const updateStock = async (id: number, change: number) => {
       // Hata olursa eski değeri geri yüklemek istersen:
       // setStocks(stocks);  // (gerek görürsen ekleyebilirsin)
     } else {
+      // Backend hareket kaydı yazıyor; hareket sekmesi açıksa yenile
+      if (activeTab === "movements") {
+        loadMovements();
+      }
       // İstersen response'tan gelen son halle state'i senkronize edebilirsin:
       // const updated = await res.json();
       // setStocks(prev => prev.map(item => item.id === id ? { ...item, quantity: updated.quantity } : item));

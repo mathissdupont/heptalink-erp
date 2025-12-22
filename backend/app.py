@@ -28,7 +28,11 @@ CORS(app, resources={
 
 #Quality modülü için proxy route ekle
 
-QUALITY_API_URL = os.environ.get("QUALITY_API_URL", "http://localhost:5004")
+QUALITY_API_URL = (
+    os.environ.get("QUALITY_SERVICE_URL")
+    or os.environ.get("QUALITY_API_URL")
+    or "http://localhost:5004"
+)
 @app.route('/api/quality/<path:path>', methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
 def proxy_quality(path):
     """Kalite modülü isteklerini yönlendirir"""
@@ -112,7 +116,13 @@ logger = logging.getLogger(__name__)
 from backend.core import system_bp, get_module_manager
 app.register_blueprint(system_bp)
 
-from routers.dashboard import dashboard_bp
+try:
+    # Legacy import path when running with backend/ on PYTHONPATH
+    from routers.dashboard import dashboard_bp
+except ModuleNotFoundError:
+    # Normal package import when running from repo root
+    from backend.routers.dashboard import dashboard_bp
+
 app.register_blueprint(dashboard_bp)
 
 

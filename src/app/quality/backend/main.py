@@ -24,9 +24,20 @@ from auth_helper import require_role
 
 logger = logging.getLogger(__name__)
 
+
+def _is_running_in_docker() -> bool:
+    return Path("/.dockerenv").exists() or os.getenv("RUNNING_IN_DOCKER") == "1"
+
+
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "quality.db"
-UPLOAD_DIR = BASE_DIR / "uploads"
+
+# Docker-for-Windows bind-mount üzerinde SQLite disk I/O error çıkarabildiği için
+# container içinde varsayılan olarak volume path kullanıyoruz.
+_default_db = "/app/data/quality.db" if _is_running_in_docker() else str(BASE_DIR / "quality.db")
+DB_PATH = Path(os.getenv("QUALITY_DB_PATH", _default_db))
+
+_default_upload_dir = "/app/data/quality_uploads" if _is_running_in_docker() else str(BASE_DIR / "uploads")
+UPLOAD_DIR = Path(os.getenv("QUALITY_UPLOAD_DIR", _default_upload_dir))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -42,7 +53,7 @@ app.add_middleware(
 
 # =============== DB ===============
 def get_conn():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(str(DB_PATH))
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -208,7 +219,7 @@ def get_inspection_detail(inspection_id: str, user=Depends(require_role(["Çalı
     with get_conn() as conn:
         r = conn.execute(
             """
-            SELECT id, product_name, supplier, type, date, inspector, status, batch_no, checklist_json, notes
+            SELECT id, product_name, supplier, type, date, inspector, status, batch_no, sku, qty, checklist_json, notes
             FROM inspections
             WHERE id=?
             """,
@@ -398,17 +409,23 @@ def update_inspection(
                 inspection_id,
             ),
         )
-            # entegrasyon: Onaylandı => stok giriş
-    if payload.status == "Onaylandı":
-        sku = (r["sku"] or "").strip()
-        qty = int(r["qty"] or 0)
-        posted = int(r["stock_posted"] or 0)
+        conn.commit()
 
-        # sadece giriş kontrol için stok basmak mantıklı
-        if r["type"] == "Giriş Kontrol" and posted == 0 and sku and qty > 0:
-            post_stock_receipt(inspection_id, sku, qty, authorization)
-            conn.execute("UPDATE inspections SET stock_posted=1 WHERE id=?", (inspection_id,))
-            conn.commit()
+        # entegrasyon: Onaylandı => stok giriş (best-effort)
+        if payload.status == "Onaylandı":
+            sku = (r["sku"] or "").strip()
+            qty = int(r["qty"] or 0)
+            posted = int(r["stock_posted"] or 0)
+
+            # sadece giriş kontrol için stok basmak mantıklı
+            if r["type"] == "Giriş Kontrol" and posted == 0 and sku and qty > 0:
+                try:
+                    post_stock_receipt(inspection_id, sku, qty, authorization)
+                except HTTPException as e:
+                    logger.warning("Inventory receipt skipped for %s: %s", inspection_id, getattr(e, "detail", str(e)))
+                else:
+                    conn.execute("UPDATE inspections SET stock_posted=1 WHERE id=?", (inspection_id,))
+                    conn.commit()
 
     return {"success": True}
 

@@ -71,6 +71,7 @@ services:
       - ./src:/app/src
       - ./admin-api:/app/admin-api
       - ./requirements.txt:/app/requirements.txt
+      - backend-data:/app/data
     depends_on:
       - backend
     networks:

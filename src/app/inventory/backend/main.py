@@ -6,7 +6,7 @@ from typing import List, Optional
 import sqlite3
 from pathlib import Path
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # --- JWT Auth Utilities (imported from auth-backend, can be refactored to shared package) ---
 import jwt
@@ -71,12 +71,72 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import events
 
+def _is_running_in_docker() -> bool:
+    return Path("/.dockerenv").exists() or os.getenv("RUNNING_IN_DOCKER") == "1"
+
+
 # --- Her modülün kendi veritabanı ---
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = str(BASE_DIR / "db" / "heptalink_inventory.db")
+
+# Docker-for-Windows bind-mount üzerinde SQLite disk I/O error çıkarabildiği için
+# container içinde varsayılan olarak volume path kullanıyoruz.
+_default_db = "/app/data/inventory.db" if _is_running_in_docker() else str(BASE_DIR / "db" / "heptalink_inventory.db")
+DB_PATH = os.getenv("INVENTORY_DB_PATH", _default_db)
+
+
+def _maybe_copy_legacy_db() -> None:
+    # If running in Docker and using the default volume path, copy legacy DB (bind-mounted) if present.
+    if not _is_running_in_docker():
+        return
+    if os.getenv("INVENTORY_DB_PATH"):
+        return
+    new_path = Path(DB_PATH)
+    legacy_path = BASE_DIR / "db" / "heptalink_inventory.db"
+    try:
+        if not legacy_path.exists() or legacy_path.stat().st_size == 0:
+            return
+
+        def _count_products(path: Path) -> int:
+            try:
+                conn = sqlite3.connect(str(path))
+                cur = conn.cursor()
+                cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='products'")
+                if not cur.fetchone():
+                    conn.close()
+                    return 0
+                cur.execute("SELECT COUNT(1) FROM products")
+                n = int(cur.fetchone()[0] or 0)
+                conn.close()
+                return n
+            except Exception:
+                return 0
+
+        legacy_count = _count_products(legacy_path)
+        if legacy_count <= 0:
+            return
+
+        new_exists = new_path.exists()
+        new_count = _count_products(new_path) if new_exists else 0
+
+        # If new DB is missing OR empty, replace it with legacy.
+        if (not new_exists) or (new_count == 0 and legacy_count > 0):
+            new_path.parent.mkdir(parents=True, exist_ok=True)
+            import shutil
+
+            if new_exists:
+                ts = datetime.utcnow().strftime("%Y%m%d%H%M%S")
+                backup = new_path.with_suffix(new_path.suffix + f".bak-{ts}")
+                shutil.copy2(str(new_path), str(backup))
+
+            shutil.copy2(str(legacy_path), str(new_path))
+    except Exception as exc:
+        logger.warning("Inventory DB migration copy skipped: %s", exc)
 
 app = FastAPI(title="Heptalink Inventory API")
 logger = logging.getLogger(__name__)
+
+# Ensure DB exists before serving requests
+_maybe_copy_legacy_db()
 
 _manager = get_module_manager()
 _inventory = _manager.get_module_by_name("inventory") if _manager else None
@@ -101,6 +161,13 @@ app.add_middleware(
 
 # Event consumer for inventory adjustments from other modules
 app.include_router(events.router)
+
+
+@app.on_event("startup")
+def startup() -> None:
+    # Ensure all required tables exist (products, receipts, movements, assets)
+    init_db()
+    init_asset_table()
 
 def get_conn():
     conn = sqlite3.connect(DB_PATH)
@@ -142,7 +209,116 @@ def init_db():
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_inventory_receipts_doc ON inventory_receipts(doc_id)")
 
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS inventory_movements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id INTEGER NOT NULL,
+                sku TEXT NOT NULL,
+                movement_type TEXT NOT NULL, -- IN | OUT | ADJUST
+                delta_qty INTEGER NOT NULL,
+                new_qty INTEGER NOT NULL,
+                reason TEXT,
+                doc_type TEXT,
+                doc_id TEXT,
+                unit_cost REAL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                created_by TEXT,
+                FOREIGN KEY (product_id) REFERENCES products(id)
+            )
+            """
+        )
+
+        # Optional legacy schema support (some DBs have warehouse_id NOT NULL)
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS warehouses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                created_at TEXT
+            )
+            """
+        )
+        ensure_column(conn, "warehouses", "created_at", "TEXT")
+
+        now = datetime.utcnow().isoformat()
+        wh_cols = {r["name"] for r in conn.execute("PRAGMA table_info(warehouses)").fetchall()}
+        if "created_at" in wh_cols:
+            conn.execute(
+                "INSERT OR IGNORE INTO warehouses(code, name, created_at) VALUES(?,?,?)",
+                ("MAIN", "Main Warehouse", now),
+            )
+        else:
+            conn.execute(
+                "INSERT OR IGNORE INTO warehouses(code, name) VALUES(?,?)",
+                ("MAIN", "Main Warehouse"),
+            )
+
+        # Backward-compatible migrations for older schemas
+        ensure_column(conn, "inventory_movements", "sku", "TEXT")
+        ensure_column(conn, "inventory_movements", "delta_qty", "INTEGER")
+        ensure_column(conn, "inventory_movements", "new_qty", "INTEGER")
+        ensure_column(conn, "inventory_movements", "reason", "TEXT")
+        ensure_column(conn, "inventory_movements", "doc_type", "TEXT")
+        ensure_column(conn, "inventory_movements", "doc_id", "TEXT")
+        ensure_column(conn, "inventory_movements", "unit_cost", "REAL", "DEFAULT 0")
+        ensure_column(conn, "inventory_movements", "created_at", "TEXT")
+        ensure_column(conn, "inventory_movements", "created_by", "TEXT")
+
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_inventory_movements_sku ON inventory_movements(sku)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_inventory_movements_created_at ON inventory_movements(created_at)")
+
         conn.commit()
+
+
+def _get_default_warehouse_id(conn: sqlite3.Connection) -> int | None:
+    try:
+        # Ensure warehouses exists and MAIN is present
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS warehouses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                created_at TEXT
+            )
+            """
+        )
+        ensure_column(conn, "warehouses", "created_at", "TEXT")
+        conn.execute("INSERT OR IGNORE INTO warehouses(code, name) VALUES(?,?)", ("MAIN", "Main Warehouse"))
+
+        r = conn.execute("SELECT id FROM warehouses WHERE code='MAIN'").fetchone()
+        if r:
+            return int(r["id"])
+        r2 = conn.execute("SELECT id FROM warehouses ORDER BY id ASC LIMIT 1").fetchone()
+        return int(r2["id"]) if r2 else None
+    except Exception:
+        return None
+
+
+def _movements_columns(conn: sqlite3.Connection) -> set[str]:
+    return {r["name"] for r in conn.execute("PRAGMA table_info(inventory_movements)").fetchall()}
+
+
+def ensure_column(conn: sqlite3.Connection, table: str, col: str, coltype: str, default_sql: str = "") -> None:
+    cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+    if col not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {coltype} {default_sql}".strip())
+
+
+def _movement_type_from_delta(delta: int) -> str:
+    if delta > 0:
+        return "IN"
+    if delta < 0:
+        return "OUT"
+    return "ADJUST"
+
+
+def _user_label(user: dict | None) -> str:
+    if not isinstance(user, dict):
+        return "system"
+    return user.get("email") or user.get("username") or user.get("name") or "user"
 # --- DEMİRBAŞ (ASSET) TABLOSU OLUŞTURMA ---
 def init_asset_table():
     with get_conn() as conn:
@@ -159,7 +335,7 @@ def init_asset_table():
             )
         ''')
         conn.commit()
-init_asset_table()
+# NOTE: tables are ensured on startup()
 
 # --- ASSET (DEMİRBAŞ) SCHEMA ---
 from pydantic import Field
@@ -279,6 +455,20 @@ class QuantityUpdate(BaseModel):
     docType: Optional[str] = None
     docId: Optional[str] = None
     unitCost: Optional[float] = None
+
+
+class StockMovementOut(BaseModel):
+    id: int
+    itemName: str
+    type: str
+    quantity: int
+    date: str
+    user: str
+    sku: str
+    deltaQty: int
+    reason: Optional[str] = None
+    docType: Optional[str] = None
+    docId: Optional[str] = None
 
 
 class ProductCreate(BaseModel):
@@ -537,6 +727,114 @@ def update_product_quantity(product_id: int, payload: QuantityUpdate, user=Depen
             "UPDATE products SET quantity = ? WHERE id = ?",
             (new_qty, product_id),
         )
+
+        if delta != 0:
+            now = datetime.utcnow().isoformat()
+            cols = _movements_columns(conn)
+            has_qty_col = "quantity" in cols
+            if "warehouse_id" in cols:
+                wh_id = _get_default_warehouse_id(conn)
+                if has_qty_col:
+                    legacy_qty = abs(int(delta))
+                    cur.execute(
+                        """
+                        INSERT INTO inventory_movements(
+                            warehouse_id,
+                            product_id, sku, movement_type, quantity, delta_qty, new_qty,
+                            reason, doc_type, doc_id, unit_cost, created_at, created_by
+                        )
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            wh_id,
+                            row["id"],
+                            row["sku"],
+                            _movement_type_from_delta(delta),
+                            legacy_qty,
+                            int(delta),
+                            int(new_qty),
+                            payload.reason or "manual_adjustment",
+                            payload.docType or "INVENTORY_ADJUSTMENT",
+                            payload.docId or str(row["id"]),
+                            float(payload.unitCost or 0),
+                            now,
+                            _user_label(user),
+                        ),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        INSERT INTO inventory_movements(
+                            warehouse_id,
+                            product_id, sku, movement_type, delta_qty, new_qty,
+                            reason, doc_type, doc_id, unit_cost, created_at, created_by
+                        )
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            wh_id,
+                            row["id"],
+                            row["sku"],
+                            _movement_type_from_delta(delta),
+                            int(delta),
+                            int(new_qty),
+                            payload.reason or "manual_adjustment",
+                            payload.docType or "INVENTORY_ADJUSTMENT",
+                            payload.docId or str(row["id"]),
+                            float(payload.unitCost or 0),
+                            now,
+                            _user_label(user),
+                        ),
+                    )
+            else:
+                if has_qty_col:
+                    legacy_qty = abs(int(delta))
+                    cur.execute(
+                        """
+                        INSERT INTO inventory_movements(
+                            product_id, sku, movement_type, quantity, delta_qty, new_qty,
+                            reason, doc_type, doc_id, unit_cost, created_at, created_by
+                        )
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            row["id"],
+                            row["sku"],
+                            _movement_type_from_delta(delta),
+                            legacy_qty,
+                            int(delta),
+                            int(new_qty),
+                            payload.reason or "manual_adjustment",
+                            payload.docType or "INVENTORY_ADJUSTMENT",
+                            payload.docId or str(row["id"]),
+                            float(payload.unitCost or 0),
+                            now,
+                            _user_label(user),
+                        ),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        INSERT INTO inventory_movements(
+                            product_id, sku, movement_type, delta_qty, new_qty,
+                            reason, doc_type, doc_id, unit_cost, created_at, created_by
+                        )
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            row["id"],
+                            row["sku"],
+                            _movement_type_from_delta(delta),
+                            int(delta),
+                            int(new_qty),
+                            payload.reason or "manual_adjustment",
+                            payload.docType or "INVENTORY_ADJUSTMENT",
+                            payload.docId or str(row["id"]),
+                            float(payload.unitCost or 0),
+                            now,
+                            _user_label(user),
+                        ),
+                    )
         conn.commit()
         updated = cur.execute(
             """
@@ -633,6 +931,111 @@ def create_receipt(payload: ReceiptIn, user=Depends(require_role(["Manager", "Y�
 
         # stok güncelle
         cur.execute("UPDATE products SET quantity = ? WHERE id = ?", (new_qty, product_id))
+
+        # hareket kaydı
+        cols = _movements_columns(conn)
+        has_qty_col = "quantity" in cols
+        if "warehouse_id" in cols:
+            wh_id = _get_default_warehouse_id(conn)
+            if has_qty_col:
+                cur.execute(
+                    """
+                    INSERT INTO inventory_movements(
+                        warehouse_id,
+                        product_id, sku, movement_type, quantity, delta_qty, new_qty,
+                        reason, doc_type, doc_id, unit_cost, created_at, created_by
+                    )
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        wh_id,
+                        product_id,
+                        payload.sku,
+                        "IN",
+                        int(payload.qty),
+                        int(payload.qty),
+                        int(new_qty),
+                        "qc_receipt",
+                        "QUALITY_APPROVAL",
+                        payload.docId,
+                        float(payload.unitCost or 0),
+                        now,
+                        _user_label(user),
+                    ),
+                )
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO inventory_movements(
+                        warehouse_id,
+                        product_id, sku, movement_type, delta_qty, new_qty,
+                        reason, doc_type, doc_id, unit_cost, created_at, created_by
+                    )
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        wh_id,
+                        product_id,
+                        payload.sku,
+                        "IN",
+                        int(payload.qty),
+                        int(new_qty),
+                        "qc_receipt",
+                        "QUALITY_APPROVAL",
+                        payload.docId,
+                        float(payload.unitCost or 0),
+                        now,
+                        _user_label(user),
+                    ),
+                )
+        else:
+            if has_qty_col:
+                cur.execute(
+                    """
+                    INSERT INTO inventory_movements(
+                        product_id, sku, movement_type, quantity, delta_qty, new_qty,
+                        reason, doc_type, doc_id, unit_cost, created_at, created_by
+                    )
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        product_id,
+                        payload.sku,
+                        "IN",
+                        int(payload.qty),
+                        int(payload.qty),
+                        int(new_qty),
+                        "qc_receipt",
+                        "QUALITY_APPROVAL",
+                        payload.docId,
+                        float(payload.unitCost or 0),
+                        now,
+                        _user_label(user),
+                    ),
+                )
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO inventory_movements(
+                        product_id, sku, movement_type, delta_qty, new_qty,
+                        reason, doc_type, doc_id, unit_cost, created_at, created_by
+                    )
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        product_id,
+                        payload.sku,
+                        "IN",
+                        int(payload.qty),
+                        int(new_qty),
+                        "qc_receipt",
+                        "QUALITY_APPROVAL",
+                        payload.docId,
+                        float(payload.unitCost or 0),
+                        now,
+                        _user_label(user),
+                    ),
+                )
         conn.commit()
 
     # İstersen event publish de edebilirsin:
@@ -640,6 +1043,86 @@ def create_receipt(payload: ReceiptIn, user=Depends(require_role(["Manager", "Y�
     # Şimdilik minimal tuttum.
 
     return {"ok": True, "alreadyApplied": False, "sku": payload.sku, "deltaQty": int(payload.qty), "newQty": new_qty}
+
+
+@app.get("/inventory/movements", response_model=List[StockMovementOut])
+def list_stock_movements(
+    days: int = 30,
+    sku: Optional[str] = None,
+    limit: int = 200,
+    user=Depends(require_role(["Çalışan", "Manager", "Yönetici", "Admin"])),
+):
+    if days <= 0 or days > 3650:
+        raise HTTPException(status_code=400, detail="days must be between 1 and 3650")
+    if limit <= 0 or limit > 2000:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 2000")
+
+    since = (datetime.utcnow() - timedelta(days=days)).isoformat()
+    params = [since]
+    sku_filter = ""
+    if sku:
+        sku_filter = " AND m.sku = ?"
+        params.append(sku)
+    params.append(limit)
+
+    with get_conn() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT
+                m.id,
+                p.name as product_name,
+                COALESCE(NULLIF(m.sku, ''), p.sku) as sku,
+                m.movement_type,
+                COALESCE(
+                    m.delta_qty,
+                    CASE
+                        WHEN m.movement_type = 'IN' THEN m.quantity
+                        WHEN m.movement_type = 'OUT' THEN -m.quantity
+                        ELSE m.quantity
+                    END
+                ) as delta_qty,
+                COALESCE(m.created_at, '') as created_at,
+                COALESCE(m.created_by, 'system') as created_by,
+                m.reason,
+                m.doc_type,
+                m.doc_id
+            FROM inventory_movements m
+            JOIN products p ON p.id = m.product_id
+            WHERE COALESCE(m.created_at, '') >= ?
+            {sku_filter}
+            ORDER BY m.created_at DESC, m.id DESC
+            LIMIT ?
+            """,
+            params,
+        ).fetchall()
+
+    out: list[StockMovementOut] = []
+    for r in rows:
+        delta_qty = int(r["delta_qty"])
+        movement_type = (r["movement_type"] or "").upper()
+        if movement_type == "IN":
+            ui_type = "Giriş"
+        elif movement_type == "OUT":
+            ui_type = "Çıkış"
+        else:
+            ui_type = "Düzeltme"
+
+        out.append(
+            StockMovementOut(
+                id=int(r["id"]),
+                itemName=r["product_name"],
+                type=ui_type,
+                quantity=abs(delta_qty),
+                date=(r["created_at"] or "").split("T")[0] or "",
+                user=r["created_by"],
+                sku=r["sku"],
+                deltaQty=delta_qty,
+                reason=r["reason"],
+                docType=r["doc_type"],
+                docId=r["doc_id"],
+            )
+        )
+    return out
 
 
 @app.get("/")

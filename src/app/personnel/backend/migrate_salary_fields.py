@@ -1,13 +1,17 @@
-"""
-Personnel DB migration: Add salary payment fields
-"""
+"""Personnel DB migration: Add salary payment fields"""
+import os
 import sqlite3
 from pathlib import Path
 import logging
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = Path(__file__).parent / "db" / "personnel.db"
+def _is_running_in_docker() -> bool:
+    return Path("/.dockerenv").exists() or os.getenv("RUNNING_IN_DOCKER") == "1"
+
+
+_default_db_path = "/app/data/personnel.db" if _is_running_in_docker() else str(Path(__file__).parent / "db" / "personnel.db")
+DB_PATH = Path(os.getenv("PERSONNEL_DB_PATH", _default_db_path))
 
 
 def migrate():

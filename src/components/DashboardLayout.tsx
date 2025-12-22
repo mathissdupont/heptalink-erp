@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { type AuthUser, getUser, normalizeRole } from "@/lib/auth";
 import {
   LayoutDashboard,
   Users,
@@ -25,7 +26,7 @@ type DashboardLayoutProps = {
 };
 
 const menuItems = [
-  { href: "/login", label: "Genel Bakış", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Genel Bakış", icon: LayoutDashboard },
   { href: "/personnel", label: "Personel Yönetimi", icon: Users },
   { href: "/inventory", label: "Varlık & Stok", icon: Boxes },
   { href: "/accounting", label: "Muhasebe", icon: FileText },
@@ -43,6 +44,14 @@ export default function DashboardLayout({
   children,
 }: DashboardLayoutProps) {
   const pathname = usePathname();
+  const [clientUser, setClientUser] = useState<AuthUser | null>(null);
+
+  useEffect(() => {
+    setClientUser(getUser());
+  }, []);
+
+  const role = normalizeRole(clientUser?.role);
+  const displayName = clientUser?.full_name || clientUser?.email || "Kullanıcı";
 
   // ❗ Sidebar default = tamamen kapalı
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -148,7 +157,9 @@ export default function DashboardLayout({
             </div>
           </div>
 
-          <div className="text-sm text-slate-600">Hoş geldin, Admin</div>
+          <div className="text-sm text-slate-600 truncate max-w-[45vw]">
+            Hoş geldin, {displayName}{role ? ` (${role})` : ""}
+          </div>
         </header>
 
         <main className="flex-1 px-4 lg:px-6 py-4 lg:py-6">{children}</main>

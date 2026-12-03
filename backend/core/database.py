@@ -3,6 +3,7 @@ Merkezi Veritabanı Yönetimi
 Central Database Management for Heptalink ERP
 """
 
+import os
 import sqlite3
 import json
 from pathlib import Path
@@ -12,8 +13,15 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+def _is_running_in_docker() -> bool:
+    return Path("/.dockerenv").exists() or os.getenv("RUNNING_IN_DOCKER") == "1"
+
+
 # Veritabanı dosya yolu
-DB_PATH = Path(__file__).parent.parent / "db" / "core.db"
+# Docker-for-Windows bind-mount üzerinde SQLite WAL, "disk I/O error" çıkarabildiği için,
+# container içinde varsayılan olarak named volume path kullanıyoruz.
+_default_db_path = "/app/data/core.db" if _is_running_in_docker() else str(Path(__file__).parent.parent / "db" / "core.db")
+DB_PATH = Path(os.getenv("CORE_DB_PATH", _default_db_path))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 class CoreDB:
@@ -40,9 +48,25 @@ class CoreDB:
                 timeout=30
             )
             self._connection.row_factory = sqlite3.Row
-            # WAL mode: Concurrent read/write
-            self._connection.execute('PRAGMA journal_mode=WAL')
-            self._connection.execute('PRAGMA synchronous=NORMAL')
+
+            # WAL mode: Concurrent read/write (bazı filesystem'lerde desteklenmeyebilir)
+            journal_mode = os.getenv("SQLITE_JOURNAL_MODE", "WAL")
+            try:
+                self._connection.execute(f"PRAGMA journal_mode={journal_mode}")
+                self._connection.execute('PRAGMA synchronous=NORMAL')
+            except Exception as pragma_err:
+                logger.warning(
+                    f"⚠️ SQLite journal_mode={journal_mode} failed for core DB, falling back to DELETE: {pragma_err}"
+                )
+                self._connection.execute('PRAGMA journal_mode=DELETE')
+                self._connection.execute('PRAGMA synchronous=FULL')
+
+            # Avoid long busy errors under concurrent startup/reload
+            try:
+                self._connection.execute('PRAGMA busy_timeout=5000')
+            except Exception:
+                pass
+
             logger.info(f"✅ Core database connected: {DB_PATH}")
             self._initialize_schema()
         except Exception as e:
